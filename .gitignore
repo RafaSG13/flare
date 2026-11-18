@@ -1,0 +1,6 @@
+/bin/
+/dist/
+*.test
+*.out
+.flare/
+.DS_Store
