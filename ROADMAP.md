@@ -1,6 +1,6 @@
 # Roadmap
 
-Orden estricto: **M3 empieza solo tras M1 + M2; M5 solo tras M4.** Las tarjetas de cada hito están en [KANBAN.md](KANBAN.md).
+Orden estricto: **M3 empieza solo tras M1 + M2; M5 solo tras M4.** Las tarjetas de cada hito son los issues del milestone correspondiente en el [tablero](https://github.com/users/RafaSG13/projects/7).
 
 ## M0 — Fundamentos
 - **Objetivo:** repo, módulo Go, testing y chequeos locales (`go vet`, `go test`).

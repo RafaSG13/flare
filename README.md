@@ -6,7 +6,7 @@
 
 Flare es una herramienta de terminal que **importa resultados de rendimiento de otras herramientas** (la primera: `go test -bench`), guarda su historial en local y permite **comparar ejecuciones y versiones** para detectar regresiones.
 
-Es también un proyecto de aprendizaje: se construye por hitos pequeños (ver [ROADMAP.md](ROADMAP.md)) y tarjetas concretas (ver [KANBAN.md](KANBAN.md)).
+Es también un proyecto de aprendizaje: se construye por hitos pequeños (ver [ROADMAP.md](ROADMAP.md)) y tarjetas concretas (ver el [tablero Kanban](https://github.com/users/RafaSG13/projects/7)).
 
 ## Filosofía
 
@@ -46,14 +46,14 @@ cli / tui  ->  compare, store, importer  ->  model
 Bootstrap completado; el trabajo se sigue en:
 
 - [ROADMAP.md](ROADMAP.md): hitos y orden.
-- [KANBAN.md](KANBAN.md): tarjetas y estado actual.
+- [Tablero Kanban en GitHub Projects](https://github.com/users/RafaSG13/projects/7): tarjetas y estado actual.
 
 ## Cómo contribuir / aprender
 
-1. Toma una tarjeta del Backlog de [KANBAN.md](KANBAN.md) y muévela a **En curso** (máx. 2 a la vez).
+1. Toma un issue de la columna **Todo** del [tablero](https://github.com/users/RafaSG13/projects/7) y muévelo a **In Progress** (límite WIP: máx. 2 a la vez; GitHub Projects no lo impone, se respeta a mano).
 2. Lee su *Aprende* y su *Hecho cuando*.
 3. Impleméntala tú.
-4. Pide revisión al asistente; al cumplirse el *Hecho cuando*, muévela a **Hecho**.
+4. Pide revisión al asistente; al cumplirse el *Hecho cuando*, ciérrala (columna **Done**).
 
 ## Uso previsto
 
