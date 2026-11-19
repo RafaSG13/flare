@@ -1,6 +1,16 @@
-# Flare
+<p align="center">
+  <img src="assets/pandora-logo.svg" alt="Flare">
+</p>
 
-> Performance history and regression analysis for developers.
+
+<p align="center">
+  A terminal user interface to compare benchmarks.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Go" src="https://img.shields.io/badge/go-1.27-00ADD8.svg">
+</p>
 
 ## Qué es
 
