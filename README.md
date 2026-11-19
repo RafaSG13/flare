@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/pandora-logo.svg" alt="Flare">
+  <img src="assets/flare-logo.svg" alt="Flare">
 </p>
 
 
