@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 130" width="100%" height="130">
+  <defs>
+    <!-- Gradiente del texto ASCII: Azul Neo -> Cyan -> Cyan Brillante -->
+    <linearGradient id="flare-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#075985" />  <!-- Azul Neo Oscuro -->
+      <stop offset="50%" stop-color="#0ea5e9" />  <!-- Cyan Medio -->
+      <stop offset="100%" stop-color="#22d3ee" /> <!-- Cyan Brillante -->
+    </linearGradient>
+
+    <!-- Gradiente para el Vaso (Beaker/Copa de laboratorio) -->
+    <linearGradient id="beaker-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />  <!-- Borde superior claro -->
+      <stop offset="100%" stop-color="#0891b2" />  <!-- Base oscura -->
+    </linearGradient>
+    
+    <!-- Gradiente para el líquido/métrica dentro del vaso (Neo Blue) -->
+    <linearGradient id="liquid-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+    
+    <!-- Efecto de brillo / resplandor (Flare) detrás del vaso -->
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+      <feMerge>
+        <feMergeNode in="coloredBlur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <style>
+    .ascii {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 16px;
+      font-weight: 700;
+      fill: url(#flare-grad);
+      white-space: pre;
+    }
+  </style>
+
+  <!-- Composición completa centrada horizontalmente -->
+  <g transform="translate(120, 0)">
+  <!-- Grupo del Icono: Vaso de laboratorio + Métrica (Izquierda) -->
+  <g transform="translate(0, 5)">
+    <!-- Resplandor del Flare detrás del vaso -->
+    <circle cx="45" cy="60" r="35" fill="#0ea5e9" filter="url(#glow)" opacity="0.4" />
+    
+    <!-- Vaso de laboratorio (Beaker) -->
+    <path d="M 25 20 L 25 90 C 25 105, 65 105, 65 90 L 65 20 Z" fill="none" stroke="url(#beaker-grad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 18 25 L 72 25" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" />
+    
+    <!-- Líquido/Métrica dentro del vaso -->
+    <path d="M 30 85 C 30 90, 60 90, 60 85 L 60 45 L 30 45 Z" fill="url(#liquid-grad)" />
+    
+    <!-- Burbujas subiendo -->
+    <circle cx="40" cy="55" r="3" fill="#ffffff" opacity="0.8" />
+    <circle cx="52" cy="70" r="2" fill="#ffffff" opacity="0.6" />
+    
+    <!-- Gráfico de línea de métrica (Sparkline) saliendo del vaso -->
+    <polyline points="75 65, 90 50, 105 58, 118 42" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Texto ASCII "FLARE" alineado a la derecha del icono -->
+  <g transform="translate(140, 0)">
+    <text x="0" y="28" class="ascii">███████╗██╗      █████╗ ██████╗ ███████╗ </text>
+    <text x="0" y="45" class="ascii">██╔════╝██║     ██╔══██╗██╔══██╗██╔════╝ </text>
+    <text x="0" y="62" class="ascii">█████╗  ██║     ███████║██████╔╝█████╗   </text>
+    <text x="0" y="79" class="ascii">██╔══╝  ██║     ██╔══██║██╔══██╗██╔══╝   </text>
+    <text x="0" y="96" class="ascii">██║     ███████╗██║  ██║██║  ██║███████╗ </text>
+    <text x="0" y="113" class="ascii">╚═╝     ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝ </text>
+  </g>
+  </g>
+</svg>
