@@ -1,8 +1,13 @@
 package model
 
+// SchemaV1 identifies the first version of the Flare JSON format. It is
+// written into every Run so files on disk say which format they follow.
+const SchemaV1 = "flare/v1"
+
 // Run is one execution of a benchmark suite: every benchmark measured in
 // that execution, however many times each was repeated.
 type Run struct {
+	Schema     string      `json:"schema"`
 	Benchmarks []Benchmark `json:"benchmarks"`
 }
 

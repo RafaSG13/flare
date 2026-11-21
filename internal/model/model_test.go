@@ -6,8 +6,23 @@ import (
 	"testing"
 )
 
+func TestSchemaIsSerialized(t *testing.T) {
+	data, err := json.Marshal(Run{Schema: SchemaV1})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m["schema"] != "flare/v1" {
+		t.Fatalf(`schema = %v, want "flare/v1" (json: %s)`, m["schema"], data)
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	original := Run{
+		Schema: SchemaV1,
 		Benchmarks: []Benchmark{
 			{
 				Name: "BenchmarkConcat",
