@@ -9,6 +9,7 @@ import (
 
 func ExampleRun() {
 	run := model.Run{
+		Schema: model.SchemaV1,
 		Benchmarks: []model.Benchmark{{
 			Name: "BenchmarkBuilder",
 			Samples: []model.Sample{{
@@ -29,6 +30,7 @@ func ExampleRun() {
 
 	// Output:
 	// {
+	//   "schema": "flare/v1",
 	//   "benchmarks": [
 	//     {
 	//       "name": "BenchmarkBuilder",

@@ -23,7 +23,7 @@ import (
 // Any metric unit is accepted, so output without -benchmem (only ns/op) and
 // with custom b.ReportMetric units both parse.
 func Parse(r io.Reader) (model.Run, error) {
-	var run model.Run
+	run := model.Run{Schema: model.SchemaV1}
 	index := make(map[string]int) // benchmark name -> position in run.Benchmarks
 
 	scanner := bufio.NewScanner(r)

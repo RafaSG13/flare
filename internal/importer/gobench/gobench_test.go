@@ -19,6 +19,10 @@ func TestParseSample(t *testing.T) {
 		t.Fatalf("Parse: %v", err)
 	}
 
+	if run.Schema != model.SchemaV1 {
+		t.Errorf("Schema = %q, want %q", run.Schema, model.SchemaV1)
+	}
+
 	wantNames := []string{"BenchmarkConcat", "BenchmarkBuilder"} // order of first appearance, "-10" trimmed
 	if len(run.Benchmarks) != len(wantNames) {
 		t.Fatalf("got %d benchmarks, want %d", len(run.Benchmarks), len(wantNames))
