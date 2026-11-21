@@ -1,0 +1,54 @@
+package model
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestRoundTrip(t *testing.T) {
+	original := Run{
+		Benchmarks: []Benchmark{
+			{
+				Name: "BenchmarkConcat",
+				Samples: []Sample{
+					{Iterations: 548715, Metrics: []Metric{
+						{Name: MetricNsPerOp, Unit: "ns/op", Value: 2152},
+						{Name: MetricAllocsPerOp, Value: 99}, // no Unit: exercises omitempty
+					}},
+					{Iterations: 555627, Metrics: []Metric{
+						{Name: MetricNsPerOp, Unit: "ns/op", Value: 2138.5},
+						{Name: MetricAllocsPerOp, Value: 99},
+					}},
+				},
+			},
+			{
+				Name: "BenchmarkBuilder",
+				Samples: []Sample{
+					{Iterations: 5284510, Metrics: []Metric{
+						{Name: MetricNsPerOp, Unit: "ns/op", Value: 228.4},
+						{Name: MetricBytesPerOp, Unit: "B/op", Value: 248},
+					}},
+					{Iterations: 5216080, Metrics: []Metric{
+						{Name: MetricNsPerOp, Unit: "ns/op", Value: 229.2},
+						{Name: MetricBytesPerOp, Value: 248},
+					}},
+				},
+			},
+		},
+	}
+
+	data, err := json.Marshal(original)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	var got Run
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	if !reflect.DeepEqual(original, got) {
+		t.Fatalf("round trip changed the value:\n got  %+v\n want %+v\njson: %s", got, original, data)
+	}
+}
