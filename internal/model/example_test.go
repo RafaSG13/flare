@@ -3,6 +3,7 @@ package model_test
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"flare/internal/model"
 )
@@ -10,6 +11,10 @@ import (
 func ExampleRun() {
 	run := model.Run{
 		Schema: model.SchemaV1,
+		Meta: model.Meta{
+			Date:  time.Date(2026, 1, 21, 9, 30, 15, 0, time.UTC),
+			Label: "before",
+		},
 		Benchmarks: []model.Benchmark{{
 			Name: "BenchmarkBuilder",
 			Samples: []model.Sample{{
@@ -31,6 +36,10 @@ func ExampleRun() {
 	// Output:
 	// {
 	//   "schema": "flare/v1",
+	//   "meta": {
+	//     "date": "2026-01-21T09:30:15Z",
+	//     "label": "before"
+	//   },
 	//   "benchmarks": [
 	//     {
 	//       "name": "BenchmarkBuilder",
