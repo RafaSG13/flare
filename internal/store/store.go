@@ -8,7 +8,7 @@ import (
 
 // ErrNotFound is returned (wrapped) by Get when no run has the requested ID.
 // Test for it with errors.Is.
-var ErrNotFound = errors.New("store: run not found")
+var ErrNotFound = errors.New("store: run no encontrado")
 
 // Store persists model.Run values and retrieves them later.
 //
