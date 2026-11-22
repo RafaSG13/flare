@@ -12,7 +12,12 @@ func TestParseSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+
+	t.Cleanup(func() {
+		if error := f.Close(); error != nil {
+			t.Errorf("Error closing flare file")
+		}
+	})
 
 	run, err := Parse(f)
 	if err != nil {
