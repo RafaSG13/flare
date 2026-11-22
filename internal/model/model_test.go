@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestSchemaIsSerialized(t *testing.T) {
@@ -23,6 +24,12 @@ func TestSchemaIsSerialized(t *testing.T) {
 func TestRoundTrip(t *testing.T) {
 	original := Run{
 		Schema: SchemaV1,
+		Meta: Meta{
+			Commit: "3f2a9c1",
+			Date:   time.Date(2026, 1, 21, 9, 30, 15, 0, time.UTC),
+			Label:  "before",
+			Host:   "laptop",
+		},
 		Benchmarks: []Benchmark{
 			{
 				Name: "BenchmarkConcat",

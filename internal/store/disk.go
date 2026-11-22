@@ -30,13 +30,19 @@ func NewDisk(root string) *Disk {
 
 const ext = ".json"
 
-// Save writes run as indented JSON and returns its ID.
+// Save writes run as indented JSON and returns its ID. The ID's timestamp is
+// run.Meta.Date, or the current time if the run has none.
 func (d *Disk) Save(run model.Run) (string, error) {
 	data, err := json.MarshalIndent(run, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("store: serializar run: %w", err)
 	}
-	id := newID(time.Now().UTC(), data)
+
+	when := run.Meta.Date
+	if when.IsZero() {
+		when = time.Now()
+	}
+	id := newID(when, data)
 
 	if err := os.MkdirAll(d.dir, 0o755); err != nil {
 		return "", fmt.Errorf("store: crear directorio: %w", err)

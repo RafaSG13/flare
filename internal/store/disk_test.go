@@ -1,10 +1,16 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"flare/internal/model"
 )
@@ -108,4 +114,42 @@ func contains(ids []string, id string) bool {
 		}
 	}
 	return false
+}
+
+func TestDiskSaveWritesMeta(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	s := NewDisk(root)
+	date := time.Date(2026, 1, 21, 9, 30, 15, 0, time.UTC)
+
+	run := sampleRun(100)
+	run.Meta = CollectMeta("v1", date)
+	id, err := s.Save(run)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// The ID is built from Meta.Date, not from the clock.
+	if !strings.HasPrefix(id, "20260121T093015Z-") {
+		t.Errorf("id = %q, want prefix 20260121T093015Z-", id)
+	}
+
+	// Inspect the raw file so the test checks the JSON keys, not just the struct.
+	raw, err := os.ReadFile(filepath.Join(root, ".flare", "runs", id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Meta map[string]any `json:"meta"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"date", "label", "host", "commit"} {
+		if v, _ := doc.Meta[key].(string); v == "" {
+			t.Errorf("meta.%s missing or empty in %s", key, raw)
+		}
+	}
 }
