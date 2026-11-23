@@ -1,0 +1,16 @@
+AGENTS.md
+  h_e81853c41416fb 1-69
+internal/importer/gobench/gobench_test.go
+  h_e81853c41416fb 15-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "cfe06d20b4f02b790ca41f795588d5995676f00b",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
