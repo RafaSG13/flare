@@ -1,0 +1,13 @@
+{
+  "lighthouseVersion": "12.2.1",
+  "requestedUrl": "https://example.com/",
+  "finalUrl": "https://example.com/",
+  "fetchTime": "2026-11-20T10:15:30.123Z",
+  "audits": {
+    "first-contentful-paint": {"id": "first-contentful-paint", "title": "First Contentful Paint", "score": 0.93, "numericValue": 1203.5, "numericUnit": "millisecond"},
+    "largest-contentful-paint": {"id": "largest-contentful-paint", "title": "Largest Contentful Paint", "score": 0.85, "numericValue": 2110.25, "numericUnit": "millisecond"},
+    "total-blocking-time": {"id": "total-blocking-time", "title": "Total Blocking Time", "score": 0.96, "numericValue": 145, "numericUnit": "millisecond"},
+    "cumulative-layout-shift": {"id": "cumulative-layout-shift", "title": "Cumulative Layout Shift", "score": 0.99, "numericValue": 0.0412, "numericUnit": "unitless"},
+    "speed-index": {"id": "speed-index", "title": "Speed Index", "score": 0.97, "numericValue": 1890.75, "numericUnit": "millisecond"}
+  }
+}
