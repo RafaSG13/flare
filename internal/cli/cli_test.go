@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,7 @@ func TestRunErrors(t *testing.T) {
 		{"compare no args", []string{"compare"}, "", "usage: flare compare"},
 		{"compare unknown run", []string{"compare", "a", "b"}, "", "flare compare:"},
 		{"compare bad threshold", []string{"compare", "--threshold", "0", "a", "b"}, "", "threshold"},
+		{"compare bad format", []string{"compare", "--format", "xml", "a", "b"}, "", "unsupported format"},
 		{"no benchmark lines", []string{"import"}, "nothing here\n", "gobench"},
 	}
 
@@ -106,5 +108,48 @@ func TestRunCompare(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("stdout does not contain %q; got:\n%s", want, got)
 		}
+	}
+}
+
+func TestRunCompareJSON(t *testing.T) {
+	sample, err := os.ReadFile(samplePath)
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	t.Chdir(t.TempDir())
+
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"import"}, bytes.NewReader(sample), &out, &errb); code != cli.ExitOK {
+		t.Fatalf("import: exit %d: %s", code, errb.String())
+	}
+	id := strings.TrimSpace(out.String())
+
+	out.Reset()
+	if code := cli.Run([]string{"compare", "--format", "json", id, id}, nil, &out, &errb); code != cli.ExitOK {
+		t.Fatalf("exit code = %d; stderr: %s", code, errb.String())
+	}
+
+	var got struct {
+		Benchmarks []struct {
+			Name    string `json:"name"`
+			Verdict string `json:"verdict"`
+			Metrics []struct {
+				Name  string `json:"name"`
+				Valid bool   `json:"valid"`
+			} `json:"metrics"`
+		} `json:"benchmarks"`
+		HasRegression bool `json:"has_regression"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("stdout is not valid JSON: %v\n%s", err, out.String())
+	}
+	if len(got.Benchmarks) == 0 || got.Benchmarks[0].Name == "" || len(got.Benchmarks[0].Metrics) == 0 {
+		t.Fatalf("unexpected report: %s", out.String())
+	}
+	if v := got.Benchmarks[0].Verdict; v != "noise" {
+		t.Errorf("verdict = %q, want %q", v, "noise")
+	}
+	if got.HasRegression {
+		t.Errorf("has_regression = true, want false")
 	}
 }

@@ -17,16 +17,16 @@ type Options struct {
 // Verdict is the worst verdict among its metrics (Regression > Improvement >
 // Noise).
 type BenchmarkReport struct {
-	Name    string
-	Metrics []MetricDelta
-	Verdict Verdict
+	Name    string        `json:"name"`
+	Metrics []MetricDelta `json:"metrics"`
+	Verdict Verdict       `json:"verdict"`
 }
 
 // Report is the outcome of comparing two runs. Benchmarks are sorted by name
 // and only include those present in both runs.
 type Report struct {
-	Benchmarks    []BenchmarkReport
-	HasRegression bool
+	Benchmarks    []BenchmarkReport `json:"benchmarks"`
+	HasRegression bool              `json:"has_regression"`
 }
 
 // Compare compares head against base and reports the differences.
