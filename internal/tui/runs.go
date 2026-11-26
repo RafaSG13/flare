@@ -1,0 +1,64 @@
+package tui
+
+import (
+	"fmt"
+
+	"flare/internal/model"
+	"flare/internal/store"
+
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+)
+
+// runsLoadedMsg is delivered to Update when loadRuns finishes. Exactly one
+// of items or err is meaningful.
+type runsLoadedMsg struct {
+	items []list.Item
+	err   error
+}
+
+// loadRuns returns a command that reads every run from st. The I/O runs in
+// the command's goroutine, never inside Update or View, so the UI stays
+// responsive.
+func loadRuns(st store.Store) tea.Cmd {
+	return func() tea.Msg {
+		ids, err := st.List()
+		if err != nil {
+			return runsLoadedMsg{err: err}
+		}
+		// Length 0, capacity len(ids): append fills from the start. A
+		// non-zero length would leave nil items that crash the list.
+		items := make([]list.Item, 0, len(ids))
+		for _, id := range ids {
+			run, err := st.Get(id)
+			if err != nil {
+				return runsLoadedMsg{err: err}
+			}
+			items = append(items, runItem{id: id, run: run})
+		}
+		return runsLoadedMsg{items: items}
+	}
+}
+
+// runItem adapts a stored run to the list.DefaultItem interface so the
+// list component can display and filter it.
+type runItem struct {
+	id  string
+	run model.Run
+}
+
+// Title is the first line of the entry: the run ID.
+func (r runItem) Title() string {
+	return r.id
+}
+
+// Description is the second line: label, commit and benchmark count.
+func (r runItem) Description() string {
+	m := r.run.Meta
+	return fmt.Sprintf("%s · %s · %d benchmarks", m.Label, m.Commit, len(r.run.Benchmarks))
+}
+
+// FilterValue is the text matched when the user filters with "/".
+func (r runItem) FilterValue() string {
+	return r.id + " " + r.run.Meta.Label
+}
