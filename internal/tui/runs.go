@@ -3,8 +3,8 @@ package tui
 import (
 	"fmt"
 
-	"flare/internal/model"
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/model"
+	"github.com/RafaSG13/flare/internal/store"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"

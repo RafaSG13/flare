@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"flare/internal/cli"
-	"flare/internal/model"
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/cli"
+	"github.com/RafaSG13/flare/internal/model"
+	"github.com/RafaSG13/flare/internal/store"
 )
 
 const samplePath = "../../testdata/gobench/sample.txt"
@@ -200,5 +200,15 @@ func TestRunCompareExitCode(t *testing.T) {
 				t.Errorf("exit code = %d, want %d; stderr: %s", code, tt.want, errb.String())
 			}
 		})
+	}
+}
+
+func TestVersion(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"--version"}, strings.NewReader(""), &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit code = %d, want %d (stderr: %s)", code, cli.ExitOK, stderr.String())
+	}
+	if strings.TrimSpace(stdout.String()) == "" {
+		t.Errorf("--version printed nothing")
 	}
 }

@@ -1,10 +1,11 @@
 package cli
 
 import (
-	"flare/internal/store"
-	"flare/internal/tui"
 	"fmt"
+	"github.com/RafaSG13/flare/internal/store"
+	"github.com/RafaSG13/flare/internal/tui"
 	"io"
+	"runtime/debug"
 )
 
 // Exit codes returned by Run and passed to os.Exit by main.
@@ -20,6 +21,10 @@ commands:
   import    import benchmark results from stdin
   list      list stored runs, oldest first
   compare   compare two stored runs
+  tui       explore runs interactively
+
+flags:
+  --version print the version
 `
 
 // Run executes the subcommand named by args[0] and returns the process exit
@@ -28,6 +33,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return ExitError
+	}
+
+	if args[0] == "--version" {
+		fmt.Fprintln(stdout, version())
+		return ExitOK
 	}
 
 	switch args[0] {
@@ -48,4 +58,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError
 	}
+}
+
+// version returns the module version recorded by the Go toolchain: the tag
+// for `go install ...@vX.Y.Z`, "(devel)" for local builds.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
 }

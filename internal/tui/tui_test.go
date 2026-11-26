@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"

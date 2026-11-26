@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func ExampleRun() {

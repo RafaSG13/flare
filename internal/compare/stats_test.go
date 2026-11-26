@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func TestMedian(t *testing.T) {

@@ -3,7 +3,7 @@ package compare
 import (
 	"slices"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // median returns the median of xs. ok is false when xs is empty. For an even

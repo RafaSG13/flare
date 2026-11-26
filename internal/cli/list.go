@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/store"
 )
 
 // runList implements `flare list`: it prints the stored run IDs ordered by

@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"flare/internal/importer/gobench"
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/importer/gobench"
+	"github.com/RafaSG13/flare/internal/store"
 )
 
 // runImport implements `flare import`: it reads benchmark output from stdin,

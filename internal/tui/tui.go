@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"flare/internal/compare"
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/store"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"

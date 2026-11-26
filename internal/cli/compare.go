@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"flare/internal/compare"
-	"flare/internal/store"
+	"github.com/RafaSG13/flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/store"
 )
 
 // runCompare implements `flare compare <runA> <runB>`: it loads both runs from
