@@ -58,9 +58,17 @@ func runCompare(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "flare compare: %v\n", err)
 			return ExitError
 		}
+		if report.HasRegression {
+			return ExitRegression
+		}
 		return ExitOK
 	}
 
 	writeTable(stdout, report)
+
+	if report.HasRegression {
+		return ExitRegression
+	}
+
 	return ExitOK
 }

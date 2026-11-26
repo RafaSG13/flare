@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"flare/internal/cli"
+	"flare/internal/model"
+	"flare/internal/store"
 )
 
 const samplePath = "../../testdata/gobench/sample.txt"
@@ -151,5 +153,52 @@ func TestRunCompareJSON(t *testing.T) {
 	}
 	if got.HasRegression {
 		t.Errorf("has_regression = true, want false")
+	}
+}
+
+func TestRunCompareExitCode(t *testing.T) {
+	run := func(nsPerOp float64) model.Run {
+		return model.Run{
+			Schema: model.SchemaV1,
+			Benchmarks: []model.Benchmark{{
+				Name: "BenchmarkX",
+				Samples: []model.Sample{{
+					Iterations: 1000,
+					Metrics:    []model.Metric{{Name: model.MetricNsPerOp, Unit: "ns/op", Value: nsPerOp}},
+				}},
+			}},
+		}
+	}
+
+	tests := []struct {
+		name string
+		head float64
+		want int
+	}{
+		{"head +50% is a regression", 150, cli.ExitRegression},
+		{"identical runs", 100, cli.ExitOK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+
+			disk := store.NewDisk(".")
+			a, err := disk.Save(run(100))
+			if err != nil {
+				t.Fatalf("save base: %v", err)
+			}
+			b, err := disk.Save(run(tt.head))
+			if err != nil {
+				t.Fatalf("save head: %v", err)
+			}
+
+			var out, errb bytes.Buffer
+			code := cli.Run([]string{"compare", a, b}, nil, &out, &errb)
+
+			if code != tt.want {
+				t.Errorf("exit code = %d, want %d; stderr: %s", code, tt.want, errb.String())
+			}
+		})
 	}
 }
