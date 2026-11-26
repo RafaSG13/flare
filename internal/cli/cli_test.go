@@ -23,6 +23,9 @@ func TestRunErrors(t *testing.T) {
 		{"unknown command", []string{"foo"}, "", "unknown command"},
 		{"unsupported format", []string{"import", "--format", "json"}, "", "unsupported format"},
 		{"unknown flag", []string{"import", "--nope"}, "", "flag provided but not defined"},
+		{"compare no args", []string{"compare"}, "", "usage: flare compare"},
+		{"compare unknown run", []string{"compare", "a", "b"}, "", "flare compare:"},
+		{"compare bad threshold", []string{"compare", "--threshold", "0", "a", "b"}, "", "threshold"},
 		{"no benchmark lines", []string{"import"}, "nothing here\n", "gobench"},
 	}
 
@@ -77,5 +80,31 @@ func TestRunImport(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `"label": "test"`) {
 		t.Errorf("stored run does not contain the label; got:\n%s", data)
+	}
+}
+
+func TestRunCompare(t *testing.T) {
+	sample, err := os.ReadFile(samplePath)
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	t.Chdir(t.TempDir())
+
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"import"}, bytes.NewReader(sample), &out, &errb); code != cli.ExitOK {
+		t.Fatalf("import: exit %d: %s", code, errb.String())
+	}
+	id := strings.TrimSpace(out.String())
+
+	out.Reset()
+	code := cli.Run([]string{"compare", id, id}, nil, &out, &errb)
+	if code != cli.ExitOK {
+		t.Fatalf("exit code = %d, want %d; stderr: %s", code, cli.ExitOK, errb.String())
+	}
+	got := out.String()
+	for _, want := range []string{"BENCHMARK", "VERDICT", "ns/op", "+0.0%", "noise"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stdout does not contain %q; got:\n%s", want, got)
+		}
 	}
 }
