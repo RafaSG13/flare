@@ -1,0 +1,18 @@
+internal/config/config.go
+  h_e81853c41416fb 1-106
+internal/config/config_test.go
+  h_e81853c41416fb 1-77
+internal/config/doc.go
+  h_e81853c41416fb 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "54e1895df875f548916626e61879713e76d043df",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
