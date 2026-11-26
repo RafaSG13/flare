@@ -1,0 +1,16 @@
+cmd/flare/e2e_test.go
+  h_e81853c41416fb 1-101
+testdata/gobench/regressed.txt
+  h_e81853c41416fb 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d9eae651c78543d6e7621f5223ea1d961f994592",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
