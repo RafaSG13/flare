@@ -1,0 +1,42 @@
+go.mod
+  h_e81853c41416fb 9-10,16,22,28-30
+go.sum
+  h_e81853c41416fb 7-8,15-16,33-34,45-50
+internal/tui/charts/bars.go
+  h_e81853c41416fb 1-85
+internal/tui/charts/chart.go
+  h_e81853c41416fb 1-56
+internal/tui/charts/charts_test.go
+  h_e81853c41416fb 1-389
+internal/tui/charts/delta.go
+  h_e81853c41416fb 1-102
+internal/tui/charts/distribution.go
+  h_e81853c41416fb 1-127
+internal/tui/charts/heatmap.go
+  h_e81853c41416fb 1-125
+internal/tui/charts/plot.go
+  h_e81853c41416fb 1-27
+internal/tui/charts/registry.go
+  h_e81853c41416fb 1-12
+internal/tui/charts/scatter.go
+  h_e81853c41416fb 1-87
+internal/tui/charts/sparklines.go
+  h_e81853c41416fb 1-133
+internal/tui/charts/trend.go
+  h_e81853c41416fb 1-105
+internal/tui/charts/util.go
+  h_e81853c41416fb 1-270
+internal/tui/theme/theme.go
+  h_e81853c41416fb 1-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8ecdfe429c962fd63443ecf544635e61d6d9a4fe",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
