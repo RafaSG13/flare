@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"github.com/RafaSG13/flare/internal/store"
-	"github.com/RafaSG13/flare/internal/tui"
 	"io"
 	"runtime/debug"
 )
@@ -48,12 +46,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "compare":
 		return runCompare(args[1:], stdin, stdout, stderr)
 	case "tui":
-		err := tui.Run(store.NewDisk("."))
-		if err != nil {
-			fmt.Fprintf(stderr, "flare: error running TUI: %v\n", err)
-			return ExitError
-		}
-		return ExitOK
+		return runTUI(args[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError
