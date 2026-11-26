@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/RafaSG13/flare/internal/importer"
 	"github.com/RafaSG13/flare/internal/model"
 )
 
@@ -100,3 +101,14 @@ func trimProcs(name string) string {
 	}
 	return name[:i]
 }
+
+// Importer adapts Parse to the importer.Importer interface.
+type Importer struct{}
+
+var _ importer.Importer = Importer{}
+
+// Name returns the format name used by `flare import --format`.
+func (Importer) Name() string { return "gobench" }
+
+// Import parses `go test -bench` output; see Parse.
+func (Importer) Import(r io.Reader) (model.Run, error) { return Parse(r) }

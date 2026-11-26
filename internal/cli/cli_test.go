@@ -24,7 +24,7 @@ func TestRunErrors(t *testing.T) {
 	}{
 		{"no args", nil, "", "usage:"},
 		{"unknown command", []string{"foo"}, "", "unknown command"},
-		{"unsupported format", []string{"import", "--format", "json"}, "", "unsupported format"},
+		{"unknown import format", []string{"import", "--format", "nope"}, "", "available: gobench, lighthouse"},
 		{"unknown flag", []string{"import", "--nope"}, "", "flag provided but not defined"},
 		{"compare no args", []string{"compare"}, "", "usage: flare compare"},
 		{"compare unknown run", []string{"compare", "a", "b"}, "", "flare compare:"},
