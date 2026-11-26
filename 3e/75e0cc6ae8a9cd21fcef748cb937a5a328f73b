@@ -1,0 +1,16 @@
+internal/cli/cli.go
+  h_e81853c41416fb 15,28-29
+internal/cli/list.go
+  h_e81853c41416fb 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3e75e0cc6ae8a9cd21fcef748cb937a5a328f73b",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
