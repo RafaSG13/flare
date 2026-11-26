@@ -1,0 +1,22 @@
+LICENSE
+  h_e81853c41416fb 1-21
+README.md
+  h_e81853c41416fb 1-2,4,8-13,17-21,24,26,28,30-39,41,43,45,52-63,65,68,71,74,77,81,84-108,111-127,131,134,140,142,148-167,169-179,181,183,185,196-273
+ROADMAP.md
+  h_e81853c41416fb 3,6-33
+assets/architecture.svg
+  h_e81853c41416fb 1-73
+assets/workflow.svg
+  h_e81853c41416fb 1-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "366cdb12fae636ef8d4c8cd554882cdf6f0d3a15",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
