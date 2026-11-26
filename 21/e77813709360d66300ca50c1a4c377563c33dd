@@ -1,0 +1,16 @@
+internal/cli/cli_test.go
+  h_e81853c41416fb 12-13,158-204
+internal/cli/compare.go
+  h_e81853c41416fb 61-63,68-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "21e77813709360d66300ca50c1a4c377563c33dd",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
