@@ -1,0 +1,22 @@
+internal/cli/cli.go
+  h_e81853c41416fb 15-21,36-37
+internal/cli/cli_test.go
+  h_e81853c41416fb 26-28,85-110
+internal/cli/compare.go
+  h_e81853c41416fb 1-49
+internal/cli/render.go
+  h_e81853c41416fb 1-33
+internal/cli/render_test.go
+  h_e81853c41416fb 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fd1a1bd515aefbabe06d63309b53733e5d1a2162",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
