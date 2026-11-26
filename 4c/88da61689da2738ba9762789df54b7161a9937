@@ -1,0 +1,166 @@
+Makefile
+  h_e81853c41416fb 1,17-22
+assets/demo/clean.sh
+  h_e81853c41416fb 1-8
+assets/demo/gobench/01-baseline.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/02-add-metrics.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/03-refactor-index.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/04-btree-node-pool.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/05-json-v2.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/06-hotfix-lock.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/07-batch-writes.txt
+  h_e81853c41416fb 1-52
+assets/demo/gobench/08-release-1.2.txt
+  h_e81853c41416fb 1-52
+assets/demo/import.sh
+  h_e81853c41416fb 1-32
+docs/tui/scenarios/too-small.json
+  h_e81853c41416fb 1-7
+docs/tui/scenarios/tour.json
+  h_e81853c41416fb 1-57
+docs/tui/snapshots/01-list.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/01-list.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/02-list-marked.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/02-list-marked.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/03-compare-delta.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/03-compare-delta.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/04-compare-distribution.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/04-compare-distribution.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/05-compare-trend.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/05-compare-trend.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/06-history-from-compare.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/06-history-from-compare.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/07-trends.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/07-trends.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/08-trends-bytes.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/08-trends-bytes.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/09-history-from-trends.html
+  h_e81853c41416fb 1-52
+docs/tui/snapshots/09-history-from-trends.txt
+  h_e81853c41416fb 1-32
+docs/tui/snapshots/60x20/01-compare-80x24.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/60x20/01-compare-80x24.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/60x20/02-too-small.html
+  h_e81853c41416fb 1-40
+docs/tui/snapshots/60x20/02-too-small.txt
+  h_e81853c41416fb 1
+docs/tui/snapshots/80x24/01-list.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/01-list.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/02-list-marked.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/02-list-marked.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/03-compare-delta.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/03-compare-delta.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/04-compare-distribution.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/04-compare-distribution.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/05-compare-trend.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/05-compare-trend.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/06-history-from-compare.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/06-history-from-compare.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/07-trends.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/07-trends.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/08-trends-bytes.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/08-trends-bytes.txt
+  h_e81853c41416fb 1-24
+docs/tui/snapshots/80x24/09-history-from-trends.html
+  h_e81853c41416fb 1-44
+docs/tui/snapshots/80x24/09-history-from-trends.txt
+  h_e81853c41416fb 1-24
+docs/tui/summary.md
+  h_e81853c41416fb 1-174
+internal/compare/compare.go
+  h_e81853c41416fb 77
+internal/compare/series.go
+  h_e81853c41416fb 4,15,38,109-166
+internal/compare/series_test.go
+  h_e81853c41416fb 4,72-134
+internal/compare/verdict.go
+  h_e81853c41416fb 33,36
+internal/compare/verdict_test.go
+  h_e81853c41416fb 22-23,30-31,33-34
+internal/tui/charts/chart.go
+  h_e81853c41416fb 30-32,43-44,62-71
+internal/tui/charts/charts_test.go
+  h_e81853c41416fb 83-90,112,223,225-227,229-230,232-233,236-239,241-243,298-299,303-372
+internal/tui/charts/delta.go
+  h_e81853c41416fb 8,49-55,65,69,78-80,83,87-91,93-102,104-105
+internal/tui/charts/distribution.go
+  h_e81853c41416fb 5,11-12,16-17,23-25,27-32,39-68,72-75,78-86,88-89,92-94,96-98,104-107,110-114,119-121,124-145,150-152,163-164,166
+internal/tui/charts/labels.go
+  h_e81853c41416fb 4,11-24,28-39,41,43-54,56,58-64,66,69-79
+internal/tui/charts/plot.go
+  h_e81853c41416fb 24
+internal/tui/charts/registry.go
+  h_e81853c41416fb 7
+internal/tui/charts/trend.go
+  h_e81853c41416fb 6,8,62-66,77-81,84,87,90-91,97,100-102,106-120,122
+internal/tui/charts/util.go
+  h_e81853c41416fb 104-122,140-141
+internal/tui/history.go
+  h_e81853c41416fb 7-8,14-20,22-24,29,32-45,48-51,53-56,58-65,67-69,71-88,92-123
+internal/tui/keys.go
+  h_e81853c41416fb 10,14,27,30,33,47-50,54,61
+internal/tui/layout.go
+  h_e81853c41416fb 16-17,27,32,39-46
+internal/tui/rows.go
+  h_e81853c41416fb 10,14-15,21,36-38,49-50,79-81,83
+internal/tui/runs.go
+  h_e81853c41416fb 4-5,58-59,61,63,65,68-69,72-83,88
+internal/tui/table.go
+  h_e81853c41416fb 8,14-15,21-23,26,32-33,44,55,60-63,69-70,72-73,75,80,82-83,88,92
+internal/tui/trends.go
+  h_e81853c41416fb 1,4-5,8-11,13-14,17-24,26-34,36-39,41-42,44-45,47-54,56-68,71-73,75-92,94-110,112,115-117,119-124,126-162,164-176,178-181,184-192,194-200,203-207,209-210,212-237,239-252,254,256
+internal/tui/tui.go
+  h_e81853c41416fb 29,72-74,78,88-92,165-168,170,245-247,266-268,275,292,309,324,331,368-370,380-387,409,415,420-421,437,447-451,494-496,554-560,562,564-565,568-579,582-649,651,654-656,658-659,672-673,677,679,683-684
+internal/tui/tui_test.go
+  h_e81853c41416fb 70-71,97-98,142-161,227,231-235,247-248,254,309-312,314,319-368,416,436-441,499,505-509
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4c88da61689da2738ba9762789df54b7161a9937",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
