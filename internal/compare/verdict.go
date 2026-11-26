@@ -10,6 +10,10 @@ const (
 	Improvement
 	// Regression: head is worse than base by more than the threshold.
 	Regression
+	// OnlyInBase: a benchmark is only present in base and cannot compare with head
+	OnlyInBase
+	// OnlyInHead: a benchmark is only present in head and cannot compare with base
+	OnlyInHead
 )
 
 // DefaultThreshold is the percentage used when Options.Threshold is not set.
@@ -47,7 +51,11 @@ func (v Verdict) String() string {
 		return "noise"
 	case Improvement:
 		return "improvement"
-	default:
+	case Regression:
 		return "regression"
+	case OnlyInBase:
+		return "onlyInBase"
+	default:
+		return "onlyInHead"
 	}
 }

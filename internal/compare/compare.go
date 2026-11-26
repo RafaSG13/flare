@@ -38,8 +38,11 @@ func Compare(base, head model.Run, opts Options) Report {
 	headByName := index(head)
 
 	var names []string
+	for name := range baseByName {
+		names = append(names, name)
+	}
 	for name := range headByName {
-		if _, ok := baseByName[name]; ok {
+		if _, ok := baseByName[name]; !ok {
 			names = append(names, name)
 		}
 	}
@@ -48,7 +51,21 @@ func Compare(base, head model.Run, opts Options) Report {
 	threshold := opts.threshold()
 	var report Report
 	for _, name := range names {
-		deltas := metricDeltas(baseByName[name], headByName[name])
+		baseB, inBase := baseByName[name]
+		headB, inHead := headByName[name]
+
+		// Benchmarks on only one side cannot be compared; they are listed
+		// but never count as a regression.
+		switch {
+		case !inHead:
+			report.Benchmarks = append(report.Benchmarks, BenchmarkReport{Name: name, Verdict: OnlyInBase})
+			continue
+		case !inBase:
+			report.Benchmarks = append(report.Benchmarks, BenchmarkReport{Name: name, Verdict: OnlyInHead})
+			continue
+		}
+
+		deltas := metricDeltas(baseB, headB)
 
 		// Verdict values are ordered Noise < Improvement < Regression, so
 		// the worst one is the maximum.
