@@ -39,3 +39,15 @@ func classify(deltaPct, threshold float64) Verdict {
 		return Noise
 	}
 }
+
+// String returns the lowercase name of the verdict.
+func (v Verdict) String() string {
+	switch v {
+	case Noise:
+		return "noise"
+	case Improvement:
+		return "improvement"
+	default:
+		return "regression"
+	}
+}

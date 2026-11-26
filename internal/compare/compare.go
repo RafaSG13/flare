@@ -1,6 +1,10 @@
 package compare
 
-import "flare/internal/model"
+import (
+	"slices"
+
+	"flare/internal/model"
+)
 
 // Options tunes a comparison.
 type Options struct {
@@ -9,14 +13,61 @@ type Options struct {
 	Threshold float64
 }
 
-// Report is the outcome of comparing two runs. Its contents are defined as
-// the engine is built.
-type Report struct{}
+// BenchmarkReport is the comparison of one benchmark present in both runs.
+// Verdict is the worst verdict among its metrics (Regression > Improvement >
+// Noise).
+type BenchmarkReport struct {
+	Name    string
+	Metrics []MetricDelta
+	Verdict Verdict
+}
+
+// Report is the outcome of comparing two runs. Benchmarks are sorted by name
+// and only include those present in both runs.
+type Report struct {
+	Benchmarks    []BenchmarkReport
+	HasRegression bool
+}
 
 // Compare compares head against base and reports the differences.
 //
 // It is a pure function: it performs no I/O and keeps no state, so the same
 // inputs always produce the same Report. It does not modify base or head.
 func Compare(base, head model.Run, opts Options) Report {
-	return Report{}
+	baseByName := index(base)
+	headByName := index(head)
+
+	var names []string
+	for name := range headByName {
+		if _, ok := baseByName[name]; ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+
+	threshold := opts.threshold()
+	var report Report
+	for _, name := range names {
+		deltas := metricDeltas(baseByName[name], headByName[name])
+
+		// Verdict values are ordered Noise < Improvement < Regression, so
+		// the worst one is the maximum.
+		worst := Noise
+		for _, d := range deltas {
+			if !d.Valid {
+				continue
+			}
+			worst = max(worst, classify(d.DeltaPct, threshold))
+		}
+
+		report.Benchmarks = append(report.Benchmarks, BenchmarkReport{
+			Name:    name,
+			Metrics: deltas,
+			Verdict: worst,
+		})
+		if worst == Regression {
+			report.HasRegression = true
+		}
+	}
+	return report
 }
