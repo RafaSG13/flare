@@ -1,0 +1,36 @@
+internal/cli/cli_test.go
+  h_e81853c41416fb 27
+internal/cli/formats.go
+  h_e81853c41416fb 1-16
+internal/cli/import.go
+  h_e81853c41416fb 18,25-28,32,38-39,41-43
+internal/importer/gobench/gobench.go
+  h_e81853c41416fb 11,104-114
+internal/importer/importer.go
+  h_e81853c41416fb 1-15
+internal/importer/lighthouse/doc.go
+  h_e81853c41416fb 1-2
+internal/importer/lighthouse/lighthouse.go
+  h_e81853c41416fb 1-81
+internal/importer/lighthouse/lighthouse_test.go
+  h_e81853c41416fb 1-68
+internal/importer/registry.go
+  h_e81853c41416fb 1-48
+internal/importer/registry_test.go
+  h_e81853c41416fb 1-44
+testdata/lighthouse/report.json
+  h_e81853c41416fb 1-13
+testdata/lighthouse/report2.json
+  h_e81853c41416fb 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "106b7317edae1884c20da0f913e806d7a8c49d2a",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
