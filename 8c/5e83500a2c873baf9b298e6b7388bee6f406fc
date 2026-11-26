@@ -1,0 +1,22 @@
+AGENTS.md
+  h_e81853c41416fb 4,45-46
+cmd/flare/main.go
+  h_e81853c41416fb 3-10
+internal/cli/cli.go
+  h_e81853c41416fb 1-32
+internal/cli/cli_test.go
+  h_e81853c41416fb 1-81
+internal/cli/import.go
+  h_e81853c41416fb 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8c5e83500a2c873baf9b298e6b7388bee6f406fc",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
