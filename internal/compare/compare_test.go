@@ -46,12 +46,40 @@ func TestCompareVerdicts(t *testing.T) {
 	}
 }
 
-func TestCompareSortedAndCommonOnly(t *testing.T) {
+func TestCompareSortedAndOneSided(t *testing.T) {
 	base := model.Run{Benchmarks: []model.Benchmark{nsBench("B", 100), nsBench("A", 100), nsBench("OnlyBase", 1)}}
 	head := model.Run{Benchmarks: []model.Benchmark{nsBench("C", 1), nsBench("B", 100), nsBench("A", 100)}}
 
 	got := Compare(base, head, Options{})
-	if len(got.Benchmarks) != 2 || got.Benchmarks[0].Name != "A" || got.Benchmarks[1].Name != "B" {
-		t.Errorf("got %+v, want [A B]", got.Benchmarks)
+	want := []struct {
+		name    string
+		verdict Verdict
+	}{{"A", Noise}, {"B", Noise}, {"C", OnlyInHead}, {"OnlyBase", OnlyInBase}}
+	if len(got.Benchmarks) != len(want) {
+		t.Fatalf("got %+v, want %d benchmarks", got.Benchmarks, len(want))
+	}
+	for i, w := range want {
+		if g := got.Benchmarks[i]; g.Name != w.name || g.Verdict != w.verdict {
+			t.Errorf("[%d]: got %s/%v, want %s/%v", i, g.Name, g.Verdict, w.name, w.verdict)
+		}
+	}
+	if len(got.Benchmarks[2].Metrics) != 0 || got.HasRegression {
+		t.Errorf("one-sided benchmarks must have no metrics and no regression: %+v", got)
+	}
+}
+
+func TestCompareOneSidedDoesNotHideRegression(t *testing.T) {
+	base := model.Run{Benchmarks: []model.Benchmark{nsBench("A", 100)}}
+	head := model.Run{Benchmarks: []model.Benchmark{nsBench("A", 200), nsBench("New", 1)}}
+
+	if !Compare(base, head, Options{}).HasRegression {
+		t.Error("HasRegression: got false, want true")
+	}
+}
+
+func TestCompareEmptyRuns(t *testing.T) {
+	got := Compare(model.Run{}, model.Run{}, Options{})
+	if len(got.Benchmarks) != 0 || got.HasRegression {
+		t.Errorf("got %+v, want empty report", got)
 	}
 }
