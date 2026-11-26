@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Overview
-Flare is a Go CLI/TUI that imports benchmark results from other tools (first: `go test -bench`), stores history locally in `.flare/`, and compares runs to detect regressions. It does not run benchmarks, has no cloud dependency, and works from the terminal. It is also a learning project: work is tracked as GitHub Projects cards (milestones M0–M8 in `ROADMAP.md`). README/ROADMAP are in Spanish.
+Flare is a Go CLI/TUI that imports benchmark results from other tools (first: `go test -bench`), stores history locally in `.flare/`, and compares runs to detect regressions. It does not run benchmarks, has no cloud dependency, and works from the terminal. It is also a learning project: work is tracked as GitHub Projects cards (milestones M0–M8 in `ROADMAP.md`).
 
 **Status: early bootstrap.** Implemented: `internal/model`, `internal/importer/gobench`. Stubs (only `doc.go`): `cmd/flare` (`func main() {}`), `internal/cli`, `internal/compare`, `internal/store`, `internal/tui`. Do not assume stubbed APIs exist; roadmap names (`compare.Compare(base, head, opts) Report`, store `Save/List/Get`) are plans only.
 
@@ -42,8 +42,8 @@ No linter or CI config exists. `make build` reformats sources as a side effect; 
 ## Code Conventions & Common Patterns
 - Standard Go naming and `go fmt`. Metric constants use the `Metric*` prefix.
 - Every package has a `doc.go` with `// Package x ...`; exported symbols have godoc starting with the symbol name. New packages need a `doc.go` stating their dependency rules.
-- **Language:** error messages are Spanish; code/doc comments are English.
-- **Errors:** plain `error` returns, wrapped with `%w`, prefixed by package name: `fmt.Errorf("gobench: línea %d: %w", n, err)`, `errors.New("gobench: no hay líneas de benchmark")`. On error return the zero value (`model.Run{}`).
+- **Language:** everything is in English: error messages, code and doc comments.
+- **Errors:** plain `error` returns, wrapped with `%w`, prefixed by package name: `fmt.Errorf("gobench: line %d: %w", n, err)`, `errors.New("gobench: no benchmark lines")`. On error return the zero value (`model.Run{}`).
 - **Parsers** take `io.Reader` and are pure/synchronous (`gobench.Parse(r io.Reader) (model.Run, error)`; `bufio.Scanner`, benchmarks grouped by name in first-appearance order, `-N` GOMAXPROCS suffix trimmed).
 - JSON field names are lowercase (`schema`, `benchmarks`, `name`, `samples`, `iterations`, `metrics`, `unit` (omitempty), `value`). Renaming them breaks `ExampleRun` and the schema; schema changes need a new version const.
 - Async/concurrency, DI, global state: none yet. Planned: store behind an interface for testability, `Importer` interface + format registry (M7), stdlib `flag` before considering cobra (M4). State lives only in `.flare/` (gitignored).
