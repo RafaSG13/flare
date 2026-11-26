@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flare/internal/tui"
 	"fmt"
 	"io"
 )
@@ -35,6 +36,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runList(args[1:], stdin, stdout, stderr)
 	case "compare":
 		return runCompare(args[1:], stdin, stdout, stderr)
+	case "tui":
+		err := tui.Run()
+		if err != nil {
+			fmt.Fprintf(stderr, "flare: error running TUI: %v\n", err)
+			return ExitError
+		}
+		return ExitOK
 	default:
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError
