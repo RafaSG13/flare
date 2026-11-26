@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flare/internal/store"
 	"flare/internal/tui"
 	"fmt"
 	"io"
@@ -37,7 +38,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "compare":
 		return runCompare(args[1:], stdin, stdout, stderr)
 	case "tui":
-		err := tui.Run()
+		err := tui.Run(store.NewDisk("."))
 		if err != nil {
 			fmt.Fprintf(stderr, "flare: error running TUI: %v\n", err)
 			return ExitError
