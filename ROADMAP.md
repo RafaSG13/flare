@@ -46,3 +46,9 @@ Orden estricto: **M3 empieza solo tras M1 + M2; M5 solo tras M4.** Las tarjetas 
 - **Objetivo:** `goreleaser` o `go install`, documentación y ejemplos.
 - **Al terminar sabrás:** empaquetado y versionado de releases en Go.
 - **Criterio de salida:** tag `v0.1.0` instalable con un solo comando.
+
+## M9 — Dashboard visual
+- **Objetivo:** TUI con paneles y gráficos (barras base vs head, tabla con flechas, tendencia entre runs) siguiendo el diseño objetivo de `flare.jpeg`, usando `ntcharts`.
+- **Al terminar sabrás:** layouts con lipgloss, componentes de terceros como sub-modelos de Bubble Tea, tests de vistas.
+- **Personalización:** tema con la paleta del logo, selector de gráficos según los datos disponibles y configuración persistente en `.flare/config.json`.
+- **Criterio de salida:** `flare tui` muestra un dashboard navegable solo con teclado. Requiere M5 y M6. Fuera de alcance: métricas que `go test -bench` no produce (RPS, error rate, CPU, memoria).

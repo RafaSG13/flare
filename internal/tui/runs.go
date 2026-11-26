@@ -5,6 +5,7 @@ import (
 
 	"github.com/RafaSG13/flare/internal/model"
 	"github.com/RafaSG13/flare/internal/store"
+	"github.com/RafaSG13/flare/internal/tui/charts"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -72,4 +73,31 @@ func (r runItem) Description() string {
 // FilterValue is the text matched when the user filters with "/".
 func (r runItem) FilterValue() string {
 	return r.id + " " + r.run.Meta.Label
+}
+
+// allRunsMsg is delivered when loadAllRuns finishes. Exactly one of runs or
+// err is meaningful.
+type allRunsMsg struct {
+	runs []charts.Run
+	err  error
+}
+
+// loadAllRuns returns a command that reads every stored run for the charts
+// and the history view. Like loadRuns it does its I/O outside Update.
+func loadAllRuns(st store.Store) tea.Cmd {
+	return func() tea.Msg {
+		ids, err := st.List()
+		if err != nil {
+			return allRunsMsg{err: fmt.Errorf("tui: listing runs: %w", err)}
+		}
+		runs := make([]charts.Run, 0, len(ids))
+		for _, id := range ids {
+			run, err := st.Get(id)
+			if err != nil {
+				return allRunsMsg{err: fmt.Errorf("tui: loading run %s: %w", id, err)}
+			}
+			runs = append(runs, charts.Run{ID: id, Run: run})
+		}
+		return allRunsMsg{runs: runs}
+	}
 }
