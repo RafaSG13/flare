@@ -12,7 +12,7 @@ const (
 	ExitError      = 2
 )
 
-const usage = "usage: flare <command> [flags]\n\ncommands:\n  import    import benchmark results from stdin\n"
+const usage = "usage: flare <command> [flags]\n\ncommands:\n  import    import benchmark results from stdin\n  list      list stored runs, oldest first\n"
 
 // Run executes the subcommand named by args[0] and returns the process exit
 // code. It never calls os.Exit; all I/O goes through the given streams.
@@ -25,6 +25,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "import":
 		return runImport(args[1:], stdin, stdout, stderr)
+	case "list":
+		return runList(args[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError
