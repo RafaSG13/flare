@@ -26,6 +26,7 @@ const (
 	viewList    viewMode = iota // browse runs and mark two of them
 	viewCompare                 // dashboard of the marked runs
 	viewHistory                 // history of one benchmark
+	viewTrends                  // every benchmark over every run
 )
 
 // maxMarked is how many runs can be marked: base and head.
@@ -68,12 +69,13 @@ type Model struct {
 	err   error // set when loading runs failed
 
 	mode   viewMode
-	marked []string // IDs marked for comparison, in marking order: base first, then head
+	marked []string // IDs marked for comparison, sorted by run date: marked[0] is the base, marked[1] the head
+
+	runs []charts.Run // every stored run, filled when the run list loads
 
 	// Compare dashboard.
 	report    compare.Report
-	runs      []charts.Run // every stored run, loaded when entering compare
-	chartIdx  int          // index in charts.For(data)
+	chartIdx  int // index in charts.For(data)
 	metric    string
 	cursor    int // selected row of visibleRows
 	sort      sortMode
@@ -82,6 +84,11 @@ type Model struct {
 	input     textinput.Model // filter input
 	showHelp  bool            // help overlay on top of the body
 	status    string          // short message in the header, e.g. "settings saved"
+
+	// Trends and history screens.
+	trendCursor int      // selected row of the Trends table
+	historyOf   string   // full name of the benchmark shown in viewHistory
+	historyBack viewMode // screen that esc returns to from viewHistory
 
 	width, height int // terminal size
 }
@@ -155,15 +162,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, nil
 		}
-		return m, m.list.SetItems(msg.items)
-	case allRunsMsg:
-		if msg.err != nil {
-			m.err = msg.err
-			return m, nil
+		m.runs = make([]charts.Run, 0, len(msg.items))
+		for _, it := range msg.items {
+			ri := it.(runItem)
+			m.runs = append(m.runs, charts.Run{ID: ri.id, Run: ri.run})
 		}
-		m.runs = msg.runs
-		m.selectDefaultChart()
-		return m, nil
+		return m, m.list.SetItems(msg.items)
 	case savedMsg:
 		if msg.err != nil {
 			m.status = "save failed: " + msg.err.Error()
@@ -238,6 +242,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (next Model, cmd tea.Cmd, handled 
 	case viewCompare:
 		next, cmd = m.handleCompareKey(msg)
 		return next, cmd, true
+	case viewTrends:
+		next, cmd = m.handleTrendsKey(msg)
+		return next, cmd, true
 	case viewHistory:
 		next, cmd = m.handleHistoryKey(msg)
 		return next, cmd, true
@@ -256,13 +263,16 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (next Model, cmd tea.Cmd, hand
 			next, cmd := m.showComparison()
 			return next, cmd, true
 		}
+	case key.Matches(msg, m.keys.Trends):
+		m.mode = viewTrends
+		return m, nil, true
 	}
 	return m, nil, false
 }
 
 // handleCompareKey handles the keys of the dashboard.
 func (m Model) handleCompareKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	rows := visibleRows(m.report, m.sort, m.filter)
+	rows := visibleRows(m.report, m.sort, m.filter, m.metric)
 	switch {
 	case key.Matches(msg, m.keys.Back):
 		m.mode = viewList
@@ -279,6 +289,7 @@ func (m Model) handleCompareKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, m.input.Focus()
 	case key.Matches(msg, m.keys.History):
 		if len(rows) > 0 {
+			m.historyOf, m.historyBack = m.focus(), viewCompare
 			m.mode = viewHistory
 		}
 	case key.Matches(msg, m.keys.NextChart):
@@ -295,7 +306,7 @@ func (m Model) handleCompareKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Back):
-		m.mode = viewCompare
+		m.mode = m.historyBack
 	case key.Matches(msg, m.keys.Metric):
 		m.nextMetric()
 	}
@@ -310,14 +321,14 @@ func (m Model) handleFilterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.filter = m.input.Value()
 		m.filtering = false
 		m.input.Blur()
-		m.cursor = 0
+		m.cursor, m.trendCursor = 0, 0
 		return m, nil
 	case "esc":
 		m.filter = ""
 		m.filtering = false
 		m.input.Blur()
 		m.input.Reset()
-		m.cursor = 0
+		m.cursor, m.trendCursor = 0, 0
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -354,8 +365,9 @@ func (m Model) settings() Settings {
 	return Settings{Theme: m.th.Name, Chart: chart, Metric: m.metric}
 }
 
-// toggleMark marks or unmarks the selected run. The first marked run is the
-// base and the second the head; a third mark is ignored.
+// toggleMark marks or unmarks the selected run. A third mark is ignored.
+// Marks are kept sorted by run date, so the older of the two runs is always
+// the base whatever order the user marked them in.
 func (m Model) toggleMark() (Model, tea.Cmd) {
 	item, ok := m.list.SelectedItem().(runItem)
 	if !ok {
@@ -365,7 +377,14 @@ func (m Model) toggleMark() (Model, tea.Cmd) {
 	if i := slices.Index(m.marked, item.id); i >= 0 {
 		m.marked = slices.Delete(slices.Clone(m.marked), i, i+1)
 	} else if len(m.marked) < maxMarked {
-		m.marked = append(slices.Clone(m.marked), item.id)
+		marked := append(slices.Clone(m.marked), item.id)
+		slices.SortFunc(marked, func(a, b string) int {
+			if c := m.runByID(a).run.Meta.Date.Compare(m.runByID(b).run.Meta.Date); c != 0 {
+				return c
+			}
+			return strings.Compare(a, b)
+		})
+		m.marked = marked
 	}
 	return m, m.applyMarks()
 }
@@ -387,20 +406,19 @@ func (m Model) applyMarks() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// showComparison compares the two marked runs, switches to the dashboard
-// and returns the command that loads all runs for the charts.
+// showComparison compares the two marked runs and switches to the dashboard.
 // compare.Compare is pure and fast, so calling it here is safe.
 func (m Model) showComparison() (Model, tea.Cmd) {
 	base, head := m.runByID(m.marked[0]), m.runByID(m.marked[1])
 	m.report = compare.Compare(base.run, head.run, compare.Options{Threshold: m.opts.Threshold})
 	m.mode = viewCompare
-	m.cursor, m.chartIdx = 0, 0
+	m.cursor, m.trendCursor, m.chartIdx = 0, 0, 0
 	m.filter, m.filtering = "", false
-	m.runs = nil
 	if !slices.Contains(charts.Metrics(charts.Data{Report: m.report}), m.metric) {
 		m.metric = model.MetricNsPerOp
 	}
-	return m, loadAllRuns(m.store)
+	m.selectDefaultChart()
+	return m, nil
 }
 
 // runByID finds a loaded run in the list. The IDs come from m.marked, which
@@ -416,7 +434,7 @@ func (m Model) runByID(id string) runItem {
 
 // focus returns the benchmark under the table cursor, or "".
 func (m Model) focus() string {
-	rows := visibleRows(m.report, m.sort, m.filter)
+	rows := visibleRows(m.report, m.sort, m.filter, m.metric)
 	if m.cursor < 0 || m.cursor >= len(rows) {
 		return ""
 	}
@@ -426,10 +444,11 @@ func (m Model) focus() string {
 // chartData builds what the charts draw from.
 func (m Model) chartData() charts.Data {
 	d := charts.Data{
-		Report: m.report,
-		Runs:   m.runs,
-		Metric: m.metric,
-		Focus:  m.focus(),
+		Report:    m.report,
+		Runs:      m.runs,
+		Metric:    m.metric,
+		Focus:     m.focus(),
+		Threshold: m.opts.Threshold,
 	}
 	if len(m.marked) == maxMarked {
 		d.BaseID, d.HeadID = m.marked[0], m.marked[1]
@@ -472,6 +491,9 @@ func (m *Model) selectDefaultChart() {
 // nextMetric selects the next metric present in the data.
 func (m *Model) nextMetric() {
 	names := charts.Metrics(m.chartData())
+	if len(names) == 0 {
+		return
+	}
 	m.metric = names[(slices.Index(names, m.metric)+1)%len(names)]
 }
 
@@ -529,35 +551,112 @@ func (m Model) viewDashboard() string {
 	case m.showHelp:
 		main = m.helpPanel(body)
 	case m.mode == viewHistory:
-		main = m.st.renderPanel(
-			"History · "+m.focus()+" · "+m.metric,
-			m.renderHistory(m.focus(), body.W-2, body.H-3), body)
+		main = m.historyBody(body)
+	case m.mode == viewTrends:
+		title := "Trends · " + m.metric + " · " + m.sort.String()
+		if m.filter != "" {
+			title += " · /" + m.filter
+		}
+		main = m.st.renderPanel(title, m.renderTrends(m.trendRows(), body.W-2, body.H-3), body)
 	default:
-		main = lipgloss.JoinHorizontal(lipgloss.Top, m.chartPanel(left), m.metricsPanel(right))
+		main = lipgloss.JoinHorizontal(lipgloss.Top, m.metricsPanel(left), m.chartPanel(right))
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, m.header(), main, m.footer())
+	line1, line2 := m.headerLines()
+	return lipgloss.JoinVertical(lipgloss.Left, line1, line2, main, m.footer())
 }
 
-// header is the first line: FLARE | base -> head, the overall verdict and
-// the status message.
-func (m Model) header() string {
-	line := m.st.title.Render("FLARE") + m.st.muted.Render(" | ") +
-		m.st.text.Render(strings.Join(m.marked, " -> "))
-	if m.report.HasRegression {
-		line += "  " + m.st.bad.Render("regressions detected")
-	} else {
-		line += "  " + m.st.good.Render("no regressions")
+// headerLines are the two header rows of the dashboard screens: what is
+// shown on the first, how it fares on the second, then the status message.
+// Each is cut to the terminal width.
+func (m Model) headerLines() (string, string) {
+	var line1, line2 string
+	switch m.mode {
+	case viewTrends:
+		line1, line2 = m.trendsHeader()
+	case viewHistory:
+		line1, line2 = m.historyHeader()
+	default:
+		line1, line2 = m.compareHeader()
 	}
 	if m.status != "" {
-		line += "  " + m.st.muted.Render(m.status)
+		line2 += "  " + m.st.muted.Render(m.status)
 	}
-	return line
+	clip := lipgloss.NewStyle().MaxWidth(m.width)
+	return clip.Render(line1), clip.Render(line2)
 }
 
-// chartPanel is the left panel: the active chart with its title and the
-// pagination dots, or a notice when no chart applies.
+// runTitle is the name a run goes by on screen: its label, else its ID.
+func runTitle(id string, run model.Run) string {
+	if run.Meta.Label != "" {
+		return run.Meta.Label
+	}
+	return id
+}
+
+// runDesc describes a run in the header: title, commit and date.
+func runDesc(ri runItem) string {
+	parts := []string{runTitle(ri.id, ri.run)}
+	if ri.run.Meta.Commit != "" {
+		parts = append(parts, ri.run.Meta.Commit)
+	}
+	return strings.Join(append(parts, ri.run.Meta.Date.Format("01-02 15:04")), " · ")
+}
+
+// thresholdNote is the muted "metric · threshold" tail of the second header
+// line.
+func (m Model) thresholdNote() string {
+	return m.st.muted.Render(fmt.Sprintf("    %s · threshold ±%g%%", m.metric, m.opts.Threshold))
+}
+
+// compareHeader: base → head, then how many benchmarks got worse, better or
+// stayed the same for the selected metric.
+func (m Model) compareHeader() (string, string) {
+	line1 := m.st.title.Render("FLARE")
+	if len(m.marked) == maxMarked {
+		line1 += "  " + m.st.text.Render(runDesc(m.runByID(m.marked[0]))) +
+			m.st.muted.Render("  →  ") + m.st.text.Render(runDesc(m.runByID(m.marked[1])))
+	}
+
+	var worse, better, same, oneSided, regressions int
+	for _, b := range m.report.Benchmarks {
+		if b.Verdict == compare.Regression {
+			regressions++
+		}
+		if b.Verdict == compare.OnlyInBase || b.Verdict == compare.OnlyInHead {
+			oneSided++
+			continue
+		}
+		pct, ok := metricDeltaPct(b, m.metric)
+		if !ok {
+			continue
+		}
+		switch compare.Classify(pct, m.opts.Threshold) {
+		case compare.Regression:
+			worse++
+		case compare.Improvement:
+			better++
+		default:
+			same++
+		}
+	}
+	line2 := m.st.bad.Render(fmt.Sprintf("✗ %d worse", worse)) + "  " +
+		m.st.good.Render(fmt.Sprintf("✓ %d better", better)) + "  " +
+		m.st.muted.Render(fmt.Sprintf("· %d same", same))
+	if oneSided > 0 {
+		line2 += "  " + m.st.warn.Render(fmt.Sprintf("! %d only in one run", oneSided))
+	}
+	if regressions > worse {
+		line2 += m.st.muted.Render(fmt.Sprintf("  (%d worse in other metrics)", regressions-worse))
+	}
+	return line1, line2 + m.thresholdNote()
+}
+
+// chartPanel is the right panel: the active chart with its title, the
+// pagination dots and a hint on how to read it, or a notice when no chart
+// applies.
 func (m Model) chartPanel(sz panelSize) string {
-	cs := charts.For(m.chartData())
+	d := m.chartData()
+	cs := charts.For(d)
 	if len(cs) == 0 {
 		return m.st.renderPanel("Charts", m.st.muted.Render("No chart applies to this data"), sz)
 	}
@@ -570,16 +669,17 @@ func (m Model) chartPanel(sz panelSize) string {
 		}
 	}
 	title := cs[idx].Name() + "  " + strings.Join(dots, " ")
-	content := cs[idx].Render(m.chartData(), sz.W-2, sz.H-3, m.th)
+	content := m.st.muted.Render(truncate(cs[idx].Hint(d), sz.W-2)) + "\n" +
+		cs[idx].Render(d, sz.W-2, sz.H-4, m.th)
 	return m.st.renderPanel(title, content, sz)
 }
 
-// metricsPanel is the right panel: the metrics table.
+// metricsPanel is the left panel: the benchmarks table.
 func (m Model) metricsPanel(sz panelSize) string {
-	title := "Metrics · " + m.metric + " · sort: " + m.sort.String()
+	title := "Benchmarks · " + m.metric + " · " + m.sort.String()
 	if m.filter != "" {
 		title += " · /" + m.filter
 	}
-	rows := visibleRows(m.report, m.sort, m.filter)
-	return m.st.renderPanel(title, m.st.renderTable(rows, m.metric, m.cursor, sz.W-2, sz.H-3), sz)
+	rows := visibleRows(m.report, m.sort, m.filter, m.metric)
+	return m.st.renderPanel(title, m.st.renderTable(rows, m.metric, m.opts.Threshold, m.cursor, sz.W-2, sz.H-3), sz)
 }

@@ -21,7 +21,7 @@ func newPlot(w, h int, minX, maxX, minY, maxY float64, xStep int, xFmt linechart
 	return linechart.New(w, h, minX, maxX, minY, maxY,
 		linechart.WithXYSteps(xStep, 2),
 		linechart.WithXLabelFormatter(xFmt),
-		linechart.WithYLabelFormatter(func(_ int, v float64) string { return formatValue(v) }),
+		linechart.WithYLabelFormatter(func(_ int, v float64) string { return FormatValue(v) }),
 		linechart.WithStyles(style(t.Border), style(t.Muted), style(t.Primary)),
 	)
 }

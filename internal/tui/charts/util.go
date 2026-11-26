@@ -81,16 +81,6 @@ func sampleValues(b model.Benchmark, metric string) []float64 {
 	return out
 }
 
-// benchMedian returns the median of the samples of metric in b. ok is false
-// when there are none.
-func benchMedian(b model.Benchmark, metric string) (float64, bool) {
-	vals := sampleValues(b, metric)
-	if len(vals) == 0 {
-		return 0, false
-	}
-	return Median(vals), true
-}
-
 // findBenchmark returns the benchmark called name in r.
 func findBenchmark(r model.Run, name string) (model.Benchmark, bool) {
 	for _, b := range r.Benchmarks {
@@ -101,16 +91,6 @@ func findBenchmark(r model.Run, name string) (model.Benchmark, bool) {
 	return model.Benchmark{}, false
 }
 
-// chronological returns the runs of d ordered by date, oldest first. The
-// slice in d is not modified.
-func chronological(d Data) []Run {
-	runs := slices.Clone(d.Runs)
-	slices.SortStableFunc(runs, func(a, b Run) int {
-		return a.Run.Meta.Date.Compare(b.Run.Meta.Date)
-	})
-	return runs
-}
-
 // headRun returns the run whose ID is d.HeadID.
 func headRun(d Data) (model.Run, bool) {
 	for _, r := range d.Runs {
@@ -119,6 +99,25 @@ func headRun(d Data) (model.Run, bool) {
 		}
 	}
 	return model.Run{}, false
+}
+
+// baseRun returns the run whose ID is d.BaseID.
+func baseRun(d Data) (model.Run, bool) {
+	for _, r := range d.Runs {
+		if r.ID == d.BaseID {
+			return r.Run, true
+		}
+	}
+	return model.Run{}, false
+}
+
+// thresholdOf returns the regression threshold of d, or
+// compare.DefaultThreshold when none was set.
+func thresholdOf(d Data) float64 {
+	if d.Threshold <= 0 {
+		return compare.DefaultThreshold
+	}
+	return d.Threshold
 }
 
 // Quantile returns the q-quantile (0 <= q <= 1) of the ascending-sorted
@@ -138,16 +137,8 @@ func Quantile(sorted []float64, q float64) float64 {
 	return sorted[lo] + (sorted[lo+1]-sorted[lo])*frac
 }
 
-// Median returns the median of values (in any order); 0 if empty. values is
-// not modified.
-func Median(values []float64) float64 {
-	sorted := slices.Clone(values)
-	slices.Sort(sorted)
-	return Quantile(sorted, 0.5)
-}
-
-// formatValue renders v compactly: 1.23k, 4.5M, 12.3.
-func formatValue(v float64) string {
+// FormatValue renders v compactly: 1.23k, 4.5M, 12.3.
+func FormatValue(v float64) string {
 	abs := v
 	if abs < 0 {
 		abs = -abs
@@ -193,15 +184,6 @@ func style(c color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c)
 }
 
-// seriesColor returns the i-th series color of t (cycling), or t.Primary if
-// the theme defines none.
-func seriesColor(t theme.Theme, i int) color.Color {
-	if len(t.Series) == 0 {
-		return t.Primary
-	}
-	return t.Series[i%len(t.Series)]
-}
-
 // verdictColor maps a verdict to a theme color: regressions Bad, improvements
 // Good, everything else Muted.
 func verdictColor(t theme.Theme, v compare.Verdict) color.Color {
@@ -213,25 +195,6 @@ func verdictColor(t theme.Theme, v compare.Verdict) color.Color {
 	default:
 		return t.Muted
 	}
-}
-
-// blocks are the partial-width bar characters, 1/8 to 8/8 of a cell.
-var blocks = []rune("▏▎▍▌▋▊▉█")
-
-// hbar returns a horizontal bar of frac (0..1) of width cells, with 1/8-cell
-// resolution. A positive fraction always shows at least a sliver.
-func hbar(frac float64, width int) string {
-	if width <= 0 || frac <= 0 {
-		return ""
-	}
-	eighths := int(min(frac, 1)*float64(width*8) + 0.5)
-	eighths = max(eighths, 1)
-	full, rest := eighths/8, eighths%8
-	s := strings.Repeat("█", full)
-	if rest > 0 {
-		s += string(blocks[rest-1])
-	}
-	return s
 }
 
 // message is the one-line fallback shown when a chart cannot be drawn.

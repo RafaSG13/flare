@@ -30,10 +30,10 @@ func (o Options) threshold() float64 {
 	return o.Threshold
 }
 
-// classify turns a percentage change (positive = worse) into a verdict. A
+// Classify turns a percentage change (positive = worse) into a verdict. A
 // change of exactly the threshold is still Noise: only strictly larger
 // changes are significant.
-func classify(deltaPct, threshold float64) Verdict {
+func Classify(deltaPct, threshold float64) Verdict {
 	switch {
 	case deltaPct > threshold:
 		return Regression

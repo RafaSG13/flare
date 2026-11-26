@@ -74,7 +74,7 @@ func Compare(base, head model.Run, opts Options) Report {
 			if !d.Valid {
 				continue
 			}
-			worst = max(worst, classify(d.DeltaPct, threshold))
+			worst = max(worst, Classify(d.DeltaPct, threshold))
 		}
 
 		report.Benchmarks = append(report.Benchmarks, BenchmarkReport{

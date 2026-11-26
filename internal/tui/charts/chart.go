@@ -27,6 +27,9 @@ type Data struct {
 	Runs   []Run  // every stored run, any order
 	Metric string // metric to draw, e.g. model.MetricNsPerOp
 	Focus  string // benchmark selected for per-benchmark charts; "" if none
+	// Threshold is the regression threshold in percent; <= 0 means
+	// compare.DefaultThreshold.
+	Threshold float64
 }
 
 // Chart is one way of looking at the data.
@@ -37,6 +40,8 @@ type Chart interface {
 	Applicable(d Data) bool
 	// Render draws the chart in at most w columns and h rows.
 	Render(d Data, w, h int, t theme.Theme) string
+	// Hint is one line telling how to read the chart.
+	Hint(d Data) string
 }
 
 // All returns every chart, in the order they are offered to the user.
@@ -53,4 +58,14 @@ func For(d Data) []Chart {
 		}
 	}
 	return out
+}
+
+// ByName returns the chart called name.
+func ByName(name string) (Chart, bool) {
+	for _, c := range registry {
+		if c.Name() == name {
+			return c, true
+		}
+	}
+	return nil, false
 }

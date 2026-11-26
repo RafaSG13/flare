@@ -1,0 +1,32 @@
+FLARE · Trends · 8 runs: baseline → release-1.2
+✗ 0 worsening  ✓ 4 improving  · 4 stable  ? 0 few runs    B/op · threshold ±5%
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│Trends · B/op · worst first                                                                                           │
+│  BENCHMARK                        HISTORY       LATEST    TOTAL LAST RUN TREND         BIGGEST STEP                  │
+│▸ Delete                           ▄▄▄▄▄▄▄▄          32    +0.0%    +0.0% · stable      —                             │
+│  Scan/100                         ▄▄▄▄▄▄▄▄       2.69k    +0.0%    +0.0% · stable      —                             │
+│  Scan/1000                        ▄▄▄▄▄▄▄▄       24.7k    +0.0%    +0.0% · stable      —                             │
+│  DecodeJSON                       ████▁▁▁▁         768   -30.4%    +0.0% ✓ improving   -30.4% at json-v2             │
+│  EncodeJSON                       ████▁▁▁▁         320   -37.5%    +0.0% ✓ improving   -37.5% at json-v2             │
+│  Compact                          ███▅▅▅▁▁        131k   -50.0%    +0.0% ✓ improving   -33.3% at batch-writes        │
+│  Put                              ▆██▁▁▁▁▁          48   -50.0%    +0.0% ✓ improving   -57.1% at btree-node-pool     │
+│  Get                              ▄▄▄▄▄▄▄▄           0      n/a      n/a · stable      —                             │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+enter history • s sort • / filter • m metric • ? help • esc back • q quit

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/RafaSG13/flare/internal/compare"
 	"github.com/RafaSG13/flare/internal/tui/theme"
 )
 
@@ -45,7 +46,13 @@ func deltaRows(d Data) []deltaRow {
 	return rows
 }
 
-// Render implements Chart.
+// Hint implements Chart.
+func (deltaChart) Hint(d Data) string {
+	return fmt.Sprintf("vs base · right = worse · ┆ ±%g%%", thresholdOf(d))
+}
+
+// Render implements Chart. Bars of changes inside the threshold are muted;
+// the dotted marks show where ±threshold falls on the scale.
 func (deltaChart) Render(d Data, w, h int, t theme.Theme) string {
 	rows := deltaRows(d)
 	if len(rows) == 0 {
@@ -55,10 +62,11 @@ func (deltaChart) Render(d Data, w, h int, t theme.Theme) string {
 		return message("delta: too small", w, h, t)
 	}
 
+	thr := thresholdOf(d)
 	names := make([]string, len(rows))
 	maxAbs := 0.0
 	for i, r := range rows {
-		names[i] = r.Name
+		names[i] = DisplayName(r.Name)
 		maxAbs = max(maxAbs, abs(r.Pct))
 	}
 	lw := labelWidth(names, w)
@@ -67,29 +75,34 @@ func (deltaChart) Render(d Data, w, h int, t theme.Theme) string {
 	if half < 1 {
 		return message("delta: too small", w, h, t)
 	}
+	scale := max(maxAbs, 2*thr)
+	tc := int(thr/scale*float64(half) + 0.5)
+	mark := style(t.Border).Render("┆")
 
 	var lines []string
-	for _, r := range rows {
+	for i, r := range rows {
 		if len(lines) >= h {
 			break
 		}
-		cells := 0
-		if maxAbs > 0 {
-			cells = int(abs(r.Pct)/maxAbs*float64(half) + 0.5)
+		col := style(verdictColor(t, compare.Classify(r.Pct, thr)))
+		cells := int(abs(r.Pct)/scale*float64(half) + 0.5)
+		left, right := make([]string, half), make([]string, half)
+		for j := range left {
+			left[j], right[j] = " ", " "
 		}
-		bar := strings.Repeat("█", cells)
-		left, right := strings.Repeat(" ", half), strings.Repeat(" ", half)
-		color := style(t.Muted)
-		switch {
-		case r.Pct > 0:
-			color = style(t.Bad)
-			right = color.Render(bar) + strings.Repeat(" ", half-cells)
-		case r.Pct < 0:
-			color = style(t.Good)
-			left = strings.Repeat(" ", half-cells) + color.Render(bar)
+		if tc >= 1 && tc <= half {
+			right[tc-1], left[half-tc] = mark, mark
 		}
-		lines = append(lines, padRight(r.Name, lw)+" "+left+style(t.Border).Render("│")+right+
-			color.Render(fmt.Sprintf(" %+.1f%%", r.Pct)))
+		for dist := 1; dist <= min(cells, half); dist++ {
+			switch {
+			case r.Pct > 0:
+				right[dist-1] = col.Render("█")
+			case r.Pct < 0:
+				left[half-dist] = col.Render("█")
+			}
+		}
+		lines = append(lines, padRight(names[i], lw)+" "+strings.Join(left, "")+style(t.Border).Render("│")+
+			strings.Join(right, "")+col.Render(fmt.Sprintf(" %+.1f%%", r.Pct)))
 	}
 	return finish(strings.Join(lines, "\n"), w, h)
 }

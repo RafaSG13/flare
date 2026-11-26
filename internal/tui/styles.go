@@ -21,16 +21,11 @@ type styles struct {
 	bad        lipgloss.Style // regressions
 	warn       lipgloss.Style // benchmarks present on one side only
 	border     lipgloss.Style // panel frame
-	series     lipgloss.Style // first chart series color (sparklines)
 }
 
 // newStyles builds the styles of theme t. Good and Bad are only used for
 // verdicts; everything else uses the blue/teal colors of the theme.
 func newStyles(t theme.Theme) styles {
-	first := t.Primary
-	if len(t.Series) > 0 {
-		first = t.Series[0]
-	}
 	return styles{
 		title:      lipgloss.NewStyle().Bold(true).Foreground(t.Primary),
 		panelTitle: lipgloss.NewStyle().Bold(true).Foreground(t.Accent),
@@ -42,7 +37,6 @@ func newStyles(t theme.Theme) styles {
 		bad:        lipgloss.NewStyle().Foreground(t.Bad),
 		warn:       lipgloss.NewStyle().Foreground(t.Warn),
 		border:     lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(t.Border),
-		series:     lipgloss.NewStyle().Foreground(first),
 	}
 }
 

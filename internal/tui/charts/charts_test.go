@@ -80,14 +80,14 @@ func TestApplicable(t *testing.T) {
 		data Data
 		want map[string]bool
 	}{
-		{"full", full, map[string]bool{"bars": true, "delta": true, "trend": true, "heatmap": true, "distribution": true, "scatter": true, "sparklines": true}},
-		{"two runs only", twoRuns, map[string]bool{"bars": true, "delta": true, "trend": false, "heatmap": false, "distribution": true, "scatter": true, "sparklines": true}},
-		{"no runs", noRuns, map[string]bool{"bars": true, "delta": true, "trend": false, "heatmap": false, "distribution": false, "scatter": false, "sparklines": false}},
-		{"no report", noReport, map[string]bool{"bars": false, "delta": false, "trend": true, "heatmap": true, "distribution": true, "scatter": true, "sparklines": true}},
-		{"allocs metric", allocsMetric, map[string]bool{"bars": true, "delta": true, "trend": true, "heatmap": true, "distribution": true, "scatter": true, "sparklines": true}},
-		{"unknown head", noHead, map[string]bool{"bars": true, "delta": true, "trend": true, "heatmap": true, "distribution": false, "scatter": false, "sparklines": true}},
-		{"single samples", singleSample, map[string]bool{"bars": true, "delta": true, "trend": true, "heatmap": true, "distribution": false, "scatter": true, "sparklines": true}},
-		{"no allocs", noAllocs, map[string]bool{"bars": true, "delta": true, "trend": true, "heatmap": true, "distribution": true, "scatter": false, "sparklines": true}},
+		{"full", full, map[string]bool{"delta": true, "distribution": true, "trend": true}},
+		{"two runs only", twoRuns, map[string]bool{"delta": true, "distribution": true, "trend": false}},
+		{"no runs", noRuns, map[string]bool{"delta": true, "distribution": false, "trend": false}},
+		{"no report", noReport, map[string]bool{"delta": false, "distribution": true, "trend": true}},
+		{"allocs metric", allocsMetric, map[string]bool{"delta": true, "distribution": true, "trend": true}},
+		{"unknown head", noHead, map[string]bool{"delta": true, "distribution": false, "trend": true}},
+		{"single samples", singleSample, map[string]bool{"delta": true, "distribution": false, "trend": true}},
+		{"no allocs", noAllocs, map[string]bool{"delta": true, "distribution": true, "trend": true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestRegistryNames(t *testing.T) {
 	for _, c := range All() {
 		got = append(got, c.Name())
 	}
-	want := []string{"bars", "delta", "trend", "heatmap", "distribution", "scatter", "sparklines"}
+	want := []string{"delta", "distribution", "trend"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
@@ -179,20 +179,6 @@ func TestMetrics(t *testing.T) {
 	}
 }
 
-func TestBarRows(t *testing.T) {
-	got := barRows(history())
-	if len(got) != 2 {
-		t.Fatalf("got %d rows, want 2", len(got))
-	}
-	a := got[0]
-	if a.Name != "A" || a.Base != 101 || a.Head != 150 || a.Verdict != compare.Regression {
-		t.Errorf("got %+v, want A 101 -> 150 regression", a)
-	}
-	if got[1].Verdict != compare.Improvement {
-		t.Errorf("B verdict = %v, want improvement", got[1].Verdict)
-	}
-}
-
 func TestDeltaRows(t *testing.T) {
 	got := deltaRows(history())
 	if len(got) != 2 || got[0].Name != "A" || got[1].Name != "B" {
@@ -234,74 +220,27 @@ func TestTrendPoints(t *testing.T) {
 	}
 }
 
-func TestHeatGrid(t *testing.T) {
-	names, grid := heatGrid(history())
-	if !reflect.DeepEqual(names, []string{"A", "B"}) {
-		t.Fatalf("got names %v, want [A B]", names)
-	}
-	if len(grid[0]) != 3 {
-		t.Fatalf("got %d columns, want 3", len(grid[0]))
-	}
-	if c := grid[0][0]; !c.OK || c.Pct != 0 {
-		t.Errorf("first column = %+v, want 0%%", c)
-	}
-	if c := grid[0][2]; !c.OK || c.Pct < 40 {
-		t.Errorf("A last = %+v, want about +48%%", c)
-	}
-	if c := grid[1][2]; !c.OK || c.Pct > -40 {
-		t.Errorf("B last = %+v, want about -51%%", c)
-	}
-
-	// A benchmark missing from a run leaves a hole; one missing from the
-	// first run is ignored.
+func TestBoxPairs(t *testing.T) {
 	d := history()
-	d.Runs[1].Run.Benchmarks = d.Runs[1].Run.Benchmarks[:1] // drop B in r2
-	d.Runs[2].Run.Benchmarks = append(d.Runs[2].Run.Benchmarks, bench("New", 0, 5))
-	names, grid = heatGrid(d)
-	if !reflect.DeepEqual(names, []string{"A", "B"}) {
-		t.Fatalf("got names %v, want [A B]", names)
+	got := boxPairs(d)
+	if len(got) != 2 || got[0].Name != "A" || got[1].Name != "B" {
+		t.Fatalf("got %+v, want pairs A and B", got)
 	}
-	if grid[1][1].OK {
-		t.Errorf("B in r2 = %+v, want a hole", grid[1][1])
+	if got[0].Base.Median != 101 || got[0].Head.Median != 150 {
+		t.Errorf("A medians = %v -> %v, want 101 -> 150", got[0].Base.Median, got[0].Head.Median)
 	}
-}
+	if got[0].Head.N != 3 || got[0].Head.Min != 148 || got[0].Head.Max != 152 {
+		t.Errorf("A head = %+v, want 3 samples from 148 to 152", got[0].Head)
+	}
 
-func TestShade(t *testing.T) {
-	th := theme.Default()
-	tests := []struct {
-		name  string
-		cell  heatCell
-		glyph string
-		color any
-	}{
-		{"missing", heatCell{}, "  ", th.Border},
-		{"noise", heatCell{Pct: 2, OK: true}, "░░", th.Muted},
-		{"small worse", heatCell{Pct: 10, OK: true}, "▒▒", th.Bad},
-		{"medium better", heatCell{Pct: -20, OK: true}, "▓▓", th.Good},
-		{"large worse", heatCell{Pct: 80, OK: true}, "██", th.Bad},
+	// A benchmark with one sample on either side has no distribution.
+	d.Runs[0].Run.Benchmarks[1].Samples = d.Runs[0].Run.Benchmarks[1].Samples[:1]
+	if got := boxPairs(d); len(got) != 1 || got[0].Name != "A" {
+		t.Errorf("single base sample: got %+v, want only A", got)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			g, c := shade(tt.cell, th)
-			if g != tt.glyph || c != tt.color {
-				t.Errorf("got %q %v, want %q %v", g, c, tt.glyph, tt.color)
-			}
-		})
-	}
-}
-
-func TestBoxRows(t *testing.T) {
-	d := Data{HeadID: "h", Metric: model.MetricNsPerOp, Runs: []Run{
-		run("h", 0, bench("S", 0, 5, 1, 4, 2, 3), bench("One", 0, 7)),
-	}}
-	got := boxRows(d)
-	want := []boxRow{{Name: "S", N: 5, Min: 1, Q1: 2, Median: 3, Q3: 4, Max: 5}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v, want %+v", got, want)
-	}
-	d.HeadID = "other"
-	if got := boxRows(d); got != nil {
-		t.Errorf("unknown head: got %+v, want nil", got)
+	d.BaseID = "missing"
+	if got := boxPairs(d); got != nil {
+		t.Errorf("unknown base: got %+v, want nil", got)
 	}
 }
 
@@ -327,20 +266,6 @@ func TestQuantile(t *testing.T) {
 			}
 		})
 	}
-	in := []float64{3, 1, 2}
-	if got := Median(in); got != 2 || in[0] != 3 {
-		t.Errorf("Median = %v (input %v), want 2 and input untouched", got, in)
-	}
-}
-
-func TestScatterPoints(t *testing.T) {
-	d := history()
-	d.Runs[2].Run.Benchmarks = append(d.Runs[2].Run.Benchmarks, bench("NoAllocs", 0, 9))
-	got := scatterPoints(d)
-	want := []scatterPoint{{"A", 150, 2}, {"B", 100, 4}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v, want %+v", got, want)
-	}
 }
 
 func TestSparkline(t *testing.T) {
@@ -364,26 +289,84 @@ func TestSparkline(t *testing.T) {
 	}
 }
 
-func TestSparkRows(t *testing.T) {
-	d := history()
-	d.Runs = append(d.Runs, run("r4", 3, bench("Only", 0, 1)))
-	got := sparkRows(d)
-	if len(got) != 2 || got[0].Name != "A" || len(got[0].Values) != 3 {
-		t.Fatalf("got %+v, want rows A and B with 3 values (Only skipped)", got)
-	}
-	if got[0].Values[0] != 101 || got[0].Values[2] != 150 {
-		t.Errorf("A values = %v, want chronological medians 101..150", got[0].Values)
-	}
-}
-
 func TestFormatValue(t *testing.T) {
 	tests := []struct {
 		in   float64
 		want string
 	}{{0, "0"}, {12.34, "12.3"}, {999, "999"}, {1500, "1.5k"}, {2.5e6, "2.5M"}, {3e9, "3G"}}
 	for _, tt := range tests {
-		if got := formatValue(tt.in); got != tt.want {
-			t.Errorf("formatValue(%v) = %q, want %q", tt.in, got, tt.want)
+		if got := FormatValue(tt.in); got != tt.want {
+			t.Errorf("FormatValue(%v) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
+}
+
+func TestLabels(t *testing.T) {
+	t.Run("verdict", func(t *testing.T) {
+		tests := []struct {
+			v    compare.Verdict
+			want string
+		}{
+			{compare.Regression, "✗ worse"},
+			{compare.Improvement, "✓ better"},
+			{compare.Noise, "· same"},
+			{compare.OnlyInBase, "only in base"},
+			{compare.OnlyInHead, "only in head"},
+		}
+		for _, tt := range tests {
+			if got := VerdictLabel(tt.v); got != tt.want {
+				t.Errorf("VerdictLabel(%v) = %q, want %q", tt.v, got, tt.want)
+			}
+		}
+	})
+	t.Run("trend", func(t *testing.T) {
+		th := theme.Default()
+		tests := []struct {
+			tr     compare.Trend
+			points int
+			want   string
+			color  any
+		}{
+			{compare.TrendRegressing, 5, "✗ worsening", th.Bad},
+			{compare.TrendImproving, 5, "✓ improving", th.Good},
+			{compare.TrendNone, 5, "· stable", th.Muted},
+			{compare.TrendRegressing, 2, "? few runs", th.Muted},
+		}
+		for _, tt := range tests {
+			if got := TrendLabel(tt.tr, tt.points); got != tt.want {
+				t.Errorf("TrendLabel(%v, %d) = %q, want %q", tt.tr, tt.points, got, tt.want)
+			}
+			if got := TrendColor(th, tt.tr, tt.points); got != tt.color {
+				t.Errorf("TrendColor(%v, %d) = %v, want %v", tt.tr, tt.points, got, tt.color)
+			}
+		}
+	})
+	t.Run("display name", func(t *testing.T) {
+		tests := map[string]string{
+			"Benchmark":         "Benchmark",
+			"BenchmarkScan/100": "Scan/100",
+			"Put":               "Put",
+		}
+		for in, want := range tests {
+			if got := DisplayName(in); got != want {
+				t.Errorf("DisplayName(%q) = %q, want %q", in, got, want)
+			}
+		}
+	})
+	t.Run("point", func(t *testing.T) {
+		date := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+		tests := []struct {
+			p    compare.Point
+			want string
+		}{
+			{compare.Point{Label: "main", Commit: "abcdef0123", Date: date}, "main"},
+			{compare.Point{Commit: "abcdef0123", Date: date}, "abcdef0"},
+			{compare.Point{Date: date}, "03-04"},
+		}
+		for _, tt := range tests {
+			if got := PointLabel(tt.p); got != tt.want {
+				t.Errorf("PointLabel(%+v) = %q, want %q", tt.p, got, tt.want)
+			}
+		}
+	})
 }

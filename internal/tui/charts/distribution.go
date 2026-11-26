@@ -2,108 +2,154 @@ package charts
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/RafaSG13/flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/model"
 	"github.com/RafaSG13/flare/internal/tui/theme"
 )
 
-// distributionChart draws a boxplot of the samples of each benchmark of the
-// head run.
+// distributionChart draws, for each benchmark, a boxplot of the samples of
+// the base run above one of the head run, on a shared scale.
 type distributionChart struct{}
 
 // Name implements Chart.
 func (distributionChart) Name() string { return "distribution" }
 
-// Applicable implements Chart: some head benchmark has more than one sample
-// of the metric.
-func (distributionChart) Applicable(d Data) bool { return len(boxRows(d)) > 0 }
+// Applicable implements Chart: some benchmark has several samples of the
+// metric in both the base and the head run.
+func (distributionChart) Applicable(d Data) bool { return len(boxPairs(d)) > 0 }
 
-// boxRow is the five-number summary of one benchmark.
+// Hint implements Chart.
+func (distributionChart) Hint(Data) string {
+	return "base above head · overlap = noise"
+}
+
+// boxRow is the five-number summary of the samples of one benchmark.
 type boxRow struct {
 	Name                     string
 	N                        int
 	Min, Q1, Median, Q3, Max float64
 }
 
-// boxRows summarizes, for the head run, every benchmark with more than one
-// sample of the selected metric.
-func boxRows(d Data) []boxRow {
-	run, ok := headRun(d)
+// boxPair is the same benchmark in the base and in the head run.
+type boxPair struct {
+	Name       string
+	Base, Head boxRow
+}
+
+// summarize returns the five-number summary of the samples of metric in b.
+// ok is false with fewer than two samples.
+func summarize(b model.Benchmark, metric string) (boxRow, bool) {
+	vals := sampleValues(b, metric)
+	if len(vals) < 2 {
+		return boxRow{}, false
+	}
+	slices.Sort(vals)
+	return boxRow{
+		Name: b.Name, N: len(vals),
+		Min: vals[0], Q1: Quantile(vals, 0.25), Median: Quantile(vals, 0.5),
+		Q3: Quantile(vals, 0.75), Max: vals[len(vals)-1],
+	}, true
+}
+
+// boxPairs returns, sorted by name, every benchmark present in both the base
+// and the head run with at least two samples of the selected metric on each
+// side.
+func boxPairs(d Data) []boxPair {
+	base, ok := baseRun(d)
 	if !ok {
 		return nil
 	}
-	var rows []boxRow
-	for _, b := range run.Benchmarks {
-		vals := sampleValues(b, metricOf(d))
-		if len(vals) < 2 {
+	head, ok := headRun(d)
+	if !ok {
+		return nil
+	}
+	var pairs []boxPair
+	for _, hb := range head.Benchmarks {
+		bb, ok := findBenchmark(base, hb.Name)
+		if !ok {
 			continue
 		}
-		slices.Sort(vals)
-		rows = append(rows, boxRow{
-			Name: b.Name, N: len(vals),
-			Min: vals[0], Q1: Quantile(vals, 0.25), Median: Quantile(vals, 0.5),
-			Q3: Quantile(vals, 0.75), Max: vals[len(vals)-1],
-		})
+		br, ok := summarize(bb, metricOf(d))
+		if !ok {
+			continue
+		}
+		hr, ok := summarize(hb, metricOf(d))
+		if !ok {
+			continue
+		}
+		pairs = append(pairs, boxPair{Name: hb.Name, Base: br, Head: hr})
 	}
-	return rows
+	slices.SortFunc(pairs, func(a, b boxPair) int { return strings.Compare(a.Name, b.Name) })
+	return pairs
 }
 
-// ratio returns v relative to the row median, so every row is centered on 1.
-func (r boxRow) ratio(v float64) float64 {
-	if r.Median == 0 {
-		return 1
-	}
-	return v / r.Median
-}
-
-// Render implements Chart. Every row is scaled relative to its own median
-// (the median sits in the same column for all rows), which makes the noise of
-// benchmarks of very different magnitude comparable.
+// Render implements Chart. Each pair takes two lines and has its own scale,
+// from the smallest to the largest sample of both sides, so the overlap of
+// the boxes is what the eye compares.
 func (distributionChart) Render(d Data, w, h int, t theme.Theme) string {
-	rows := boxRows(d)
-	if len(rows) == 0 {
-		return message("distribution: needs benchmarks with several samples", w, h, t)
+	pairs := boxPairs(d)
+	if len(pairs) == 0 {
+		return message("distribution: needs base and head with several samples", w, h, t)
 	}
 	if w < 30 || h < 2 {
 		return message("distribution: too small", w, h, t)
 	}
 
-	names := make([]string, len(rows))
-	lo, hi := 1.0, 1.0
-	for i, r := range rows {
-		names[i] = r.Name
-		lo, hi = min(lo, r.ratio(r.Min)), max(hi, r.ratio(r.Max))
+	thr := thresholdOf(d)
+	names := make([]string, len(pairs))
+	for i, p := range pairs {
+		names[i] = DisplayName(p.Name)
 	}
 	lw := labelWidth(names, w)
-	const valueW = 8 // " 1.23M"
-	bw := w - lw - 1 - valueW
+	const (
+		tagW   = 5 // "base " / "head "
+		valueW = 9 // " +123.4%"
+	)
+	bw := w - lw - 1 - tagW - valueW
 	if bw < 5 {
 		return message("distribution: too small", w, h, t)
 	}
-	// col maps a ratio to a column of the box area; the range is widened a
-	// little when all samples are identical.
-	if hi-lo < 1e-9 {
-		lo, hi = lo-0.01, hi+0.01
-	}
-	col := func(v float64) int {
-		return int((v-lo)/(hi-lo)*float64(bw-1) + 0.5)
-	}
 
-	lines := []string{style(t.Muted).Render(truncate(fmt.Sprintf("%s: min ├─ q1 ▓ median █ q3 ▓ ─┤ max (per-row scale)", metricOf(d)), w))}
-	for _, r := range rows {
-		if len(lines) >= h {
+	var lines []string
+	for i, p := range pairs {
+		if len(lines)+2 > h {
 			break
 		}
-		lines = append(lines, padRight(r.Name, lw)+" "+drawBox(r, col, bw, t)+" "+formatValue(r.Median))
+		lo, hi := min(p.Base.Min, p.Head.Min), max(p.Base.Max, p.Head.Max)
+		if hi-lo < 1e-9 {
+			pad := 1.0
+			if lo != 0 {
+				pad = abs(lo) * 0.01
+			}
+			lo, hi = lo-pad, hi+pad
+		}
+		col := func(v float64) int {
+			return int((v-lo)/(hi-lo)*float64(bw-1) + 0.5)
+		}
+
+		change, changeColor := "n/a", t.Muted
+		if p.Base.Median != 0 {
+			pct := (p.Head.Median - p.Base.Median) / p.Base.Median * 100
+			change = fmt.Sprintf("%+.1f%%", pct)
+			changeColor = verdictColor(t, compare.Classify(pct, thr))
+		}
+		lines = append(lines,
+			padRight(names[i], lw)+" "+style(t.Muted).Render("base ")+drawBox(p.Base, col, bw, t.Primary, t)+" "+FormatValue(p.Base.Median),
+			padRight("", lw)+" "+style(t.Muted).Render("head ")+drawBox(p.Head, col, bw, t.Accent, t)+" "+style(changeColor).Render(change),
+		)
 	}
 	return finish(strings.Join(lines, "\n"), w, h)
 }
 
-// drawBox renders one boxplot row of exactly bw cells.
-func drawBox(r boxRow, col func(float64) int, bw int, t theme.Theme) string {
+// drawBox renders one boxplot of exactly bw cells; col maps a sample value
+// to a column.
+func drawBox(r boxRow, col func(float64) int, bw int, boxColor color.Color, t theme.Theme) string {
 	cells := make([]string, bw)
 	for i := range cells {
 		cells[i] = " "
@@ -114,10 +160,10 @@ func drawBox(r boxRow, col func(float64) int, bw int, t theme.Theme) string {
 		}
 	}
 	whisker := style(t.Muted)
-	box := style(t.Primary)
-	med := style(t.Accent)
+	box := style(boxColor)
+	med := style(t.Text)
 
-	cMin, cQ1, cMed, cQ3, cMax := col(r.ratio(r.Min)), col(r.ratio(r.Q1)), col(r.ratio(r.Median)), col(r.ratio(r.Q3)), col(r.ratio(r.Max))
+	cMin, cQ1, cMed, cQ3, cMax := col(r.Min), col(r.Q1), col(r.Median), col(r.Q3), col(r.Max)
 	set(cMin, cMax, "─", whisker)
 	set(cQ1, cQ3, "▓", box)
 	set(cMin, cMin, "├", whisker)

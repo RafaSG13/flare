@@ -67,6 +67,8 @@ func keyMsg(name string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeySpace}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "esc":
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "down":
@@ -92,10 +94,8 @@ func press(t *testing.T, m Model, keys ...string) Model {
 func compareModel(t *testing.T) Model {
 	t.Helper()
 	m := newTestModel(t, Options{})
-	m = press(t, m, "space", "down", "space")
-	next, cmd := m.Update(keyMsg("enter"))
-	m = next.(Model)
-	return update(t, m, runCmd(t, cmd))
+	m = press(t, m, "space", "down", "space", "enter")
+	return m
 }
 
 func TestQuitKeys(t *testing.T) {
@@ -136,6 +136,26 @@ func TestMarkingKeepsOrderAndCapsAtTwo(t *testing.T) {
 	m = press(t, m, "up", "space") // unmark b
 	if want := []string{"a"}; !slices.Equal(m.marked, want) {
 		t.Errorf("after unmark: got marked %v, want %v", m.marked, want)
+	}
+}
+
+func TestMarksAreChronological(t *testing.T) {
+	m := newTestModel(t, Options{})
+	m = press(t, m, "down", "down", "space", "up", "up", "space") // mark c (day 3) first, then a (day 1)
+	if want := []string{"a", "c"}; !slices.Equal(m.marked, want) {
+		t.Fatalf("got marked %v, want %v", m.marked, want)
+	}
+
+	m = press(t, m, "enter")
+	if m.mode != viewCompare {
+		t.Fatalf("got mode %v, want viewCompare", m.mode)
+	}
+	if len(m.report.Benchmarks) != 1 || len(m.report.Benchmarks[0].Metrics) == 0 {
+		t.Fatalf("got report %+v, want one benchmark with metrics", m.report)
+	}
+	d := m.report.Benchmarks[0].Metrics[0]
+	if d.Base != 100 || d.Head != 300 || !m.report.HasRegression {
+		t.Errorf("got %v -> %v regression=%v, want 100 -> 300 as a regression", d.Base, d.Head, m.report.HasRegression)
 	}
 }
 
@@ -203,16 +223,16 @@ func TestEscBehaviors(t *testing.T) {
 
 func TestSortToggle(t *testing.T) {
 	m := compareModel(t)
+	if m.sort != sortByDelta {
+		t.Fatalf("got initial sort %v, want sortByDelta", m.sort)
+	}
+	m = press(t, m, "s")
 	if m.sort != sortByName {
-		t.Fatalf("got initial sort %v, want sortByName", m.sort)
+		t.Errorf("s: got sort %v, want sortByName", m.sort)
 	}
 	m = press(t, m, "s")
 	if m.sort != sortByDelta {
-		t.Errorf("s: got sort %v, want sortByDelta", m.sort)
-	}
-	m = press(t, m, "s")
-	if m.sort != sortByName {
-		t.Errorf("s twice: got sort %v, want sortByName", m.sort)
+		t.Errorf("s twice: got sort %v, want sortByDelta", m.sort)
 	}
 }
 
@@ -224,14 +244,14 @@ func TestFilterMode(t *testing.T) {
 	}
 	// While filtering, "s" is text, not the sort key.
 	m = press(t, m, "s")
-	if m.sort != sortByName || m.input.Value() != "s" {
-		t.Errorf("typing: got sort=%v input=%q, want sortByName and %q", m.sort, m.input.Value(), "s")
+	if m.sort != sortByDelta || m.input.Value() != "s" {
+		t.Errorf("typing: got sort=%v input=%q, want sortByDelta and %q", m.sort, m.input.Value(), "s")
 	}
 	m = press(t, m, "enter")
 	if m.filtering || m.filter != "s" {
 		t.Errorf("enter: got filtering=%v filter=%q, want false %q", m.filtering, m.filter, "s")
 	}
-	if rows := visibleRows(m.report, m.sort, m.filter); len(rows) != 0 {
+	if rows := visibleRows(m.report, m.sort, m.filter, model.MetricNsPerOp); len(rows) != 0 {
 		t.Errorf("filter %q: got %d rows, want 0", m.filter, len(rows))
 	}
 }
@@ -286,12 +306,65 @@ func TestSaveError(t *testing.T) {
 
 func TestHistoryView(t *testing.T) {
 	m := compareModel(t)
-	m = press(t, m, "h")
+	m = press(t, m, "enter")
+	if m.mode != viewHistory || m.historyBack != viewCompare {
+		t.Fatalf("enter: got mode=%v back=%v, want viewHistory and viewCompare", m.mode, m.historyBack)
+	}
 	got := m.View().Content
-	for _, want := range []string{"BenchmarkX", "▁▅█", "▲ regression"} {
+	for _, want := range []string{"History · X", "✗ worsening", "biggest step"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("history view: got %q, want it to contain %q", got, want)
 		}
+	}
+	m = press(t, m, "esc")
+	if m.mode != viewCompare {
+		t.Errorf("esc: got mode %v, want viewCompare", m.mode)
+	}
+}
+
+func TestTrendsView(t *testing.T) {
+	m := newTestModel(t, Options{})
+	m = press(t, m, "tab")
+	if m.mode != viewTrends {
+		t.Fatalf("tab: got mode %v, want viewTrends", m.mode)
+	}
+	got := m.View().Content
+	for _, want := range []string{"Trends", "X", "+200.0%", "✗ worsening"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("trends view: got %q, want it to contain %q", got, want)
+		}
+	}
+
+	m = press(t, m, "enter")
+	if m.mode != viewHistory || m.historyBack != viewTrends || m.historyOf != "BenchmarkX" {
+		t.Fatalf("enter: got mode=%v back=%v of=%q, want history of BenchmarkX from trends", m.mode, m.historyBack, m.historyOf)
+	}
+	m = press(t, m, "esc")
+	if m.mode != viewTrends {
+		t.Fatalf("esc on history: got mode %v, want viewTrends", m.mode)
+	}
+	m = press(t, m, "esc")
+	if m.mode != viewList {
+		t.Errorf("esc on trends: got mode %v, want viewList", m.mode)
+	}
+}
+
+func TestCompareHeaderCounts(t *testing.T) {
+	got := compareModel(t).View().Content
+	for _, want := range []string{"✗ 1 worse", "threshold ±5%"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("compare header: got %q, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestSparkFor(t *testing.T) {
+	flat := []rune(sparkFor([]float64{100, 101, 100}, 5))
+	if len(flat) != 3 || flat[0] != flat[1] || flat[1] != flat[2] {
+		t.Errorf("noise below the threshold: got %q, want a flat line", string(flat))
+	}
+	if got := sparkFor([]float64{100, 200}, 5); got != "▁█" {
+		t.Errorf("real change: got %q, want %q", got, "▁█")
 	}
 }
 
@@ -340,7 +413,7 @@ func TestVisibleRows(t *testing.T) {
 	}
 	for _, tc := range tests {
 		var got []string
-		for _, b := range visibleRows(rep, tc.mode, tc.filter) {
+		for _, b := range visibleRows(rep, tc.mode, tc.filter, model.MetricNsPerOp) {
 			got = append(got, b.Name)
 		}
 		if !slices.Equal(got, tc.want) {
@@ -352,26 +425,6 @@ func TestVisibleRows(t *testing.T) {
 	}
 }
 
-func TestArrow(t *testing.T) {
-	tests := []struct {
-		name string
-		v    compare.Verdict
-		m    compare.MetricDelta
-		want string
-	}{
-		{"regression", compare.Regression, compare.MetricDelta{DeltaPct: 20, Valid: true}, "↑"},
-		{"improvement", compare.Improvement, compare.MetricDelta{DeltaPct: -20, Valid: true}, "↓"},
-		{"noise", compare.Noise, compare.MetricDelta{DeltaPct: 1, Valid: true}, "→"},
-		{"invalid", compare.Regression, compare.MetricDelta{Valid: false}, "n/a"},
-		{"metric against verdict", compare.Regression, compare.MetricDelta{DeltaPct: -2, Valid: true}, "→"},
-	}
-	for _, tc := range tests {
-		if got := arrow(tc.v, tc.m); got != tc.want {
-			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestLayout(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -380,12 +433,12 @@ func TestLayout(t *testing.T) {
 		wantBodyH     int
 		wantLeftWidth int
 	}{
-		{"minimum", 80, 24, false, 22, 48},
-		{"normal", 120, 40, false, 38, 72},
-		{"large", 240, 60, false, 58, 144},
-		{"narrow", 79, 24, true, 22, 47},
-		{"short", 80, 23, true, 21, 48},
-		{"tiny", 10, 1, true, 0, 6},
+		{"minimum", 80, 24, false, 21, 44},
+		{"normal", 120, 40, false, 37, 66},
+		{"large", 240, 60, false, 57, 132},
+		{"narrow", 79, 24, true, 21, 43},
+		{"short", 80, 23, true, 20, 44},
+		{"tiny", 10, 1, true, 0, 5},
 	}
 	for _, tc := range tests {
 		left, right, body := layout(tc.w, tc.h)
@@ -443,13 +496,16 @@ func TestRenderTableWidths(t *testing.T) {
 		Metrics: []compare.MetricDelta{{Name: model.MetricNsPerOp, Base: 100, Head: 150, DeltaPct: 50, Valid: true}},
 	}}
 	for _, w := range []int{30, 38, 60} {
-		for i, line := range strings.Split(s.renderTable(rows, model.MetricNsPerOp, 0, w, 5), "\n") {
+		for i, line := range strings.Split(s.renderTable(rows, model.MetricNsPerOp, 5, 0, w, 5), "\n") {
 			if got := lipgloss.Width(line); got > w {
 				t.Errorf("w=%d line %d: got width %d, want <= %d", w, i, got, w)
 			}
 		}
 	}
-	if got := s.renderTable(rows, model.MetricNsPerOp, 0, 60, 5); !strings.Contains(got, "↑ +50.0%") || !strings.Contains(got, "…") {
-		t.Errorf("got %q, want arrow, delta and a truncated name", got)
+	got := s.renderTable(rows, model.MetricNsPerOp, 5, 0, 60, 5)
+	for _, want := range []string{"+50.0%", "✗ worse", "…"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %q, want it to contain %q", got, want)
+		}
 	}
 }
