@@ -1,54 +1,33 @@
 # Roadmap
 
-Orden estricto: **M3 empieza solo tras M1 + M2; M5 solo tras M4.** Las tarjetas de cada hito son los issues del milestone correspondiente en el [tablero](https://github.com/users/RafaSG13/projects/7).
-
-## M0 — Fundamentos
-- **Objetivo:** repo, módulo Go, testing y chequeos locales (`go vet`, `go test`).
-- **Al terminar sabrás:** módulos Go, paquetes, `go test`.
-- **Criterio de salida:** `make build test vet` termina con exit 0.
-
-## M1 — Modelo + importer Go Benchmark
-- **Objetivo:** esquema Flare JSON y parser de `go test -bench -benchmem`.
-- **Al terminar sabrás:** structs, JSON tags, parseo con `bufio`/`regexp`, tests table-driven, golden files.
-- **Criterio de salida:** `gobench.Parse` convierte `testdata/gobench/sample.txt` en un `model.Run` válido, con round-trip JSON estable.
-
-## M2 — Store local
-- **Objetivo:** guardar, listar y leer runs en `.flare/`.
-- **Al terminar sabrás:** I/O de ficheros, generación de IDs, interfaces para testabilidad.
-- **Criterio de salida:** tests con `t.TempDir()` demuestran Save/List/Get sobre disco.
-
-## M3 — Motor de comparación (corazón)
-- **Objetivo:** delta %, agrupación por benchmark, umbral de regresión, estadística básica (mediana de N muestras, ruido).
-- **Al terminar sabrás:** diseño de dominio puro, funciones sin I/O, property/table tests.
-- **Criterio de salida:** `compare.Compare(base, head, opts)` devuelve un `Report` con veredicto por benchmark, cubierto por tests de casos de borde. Requiere M1 + M2.
-
-## M4 — CLI
-- **Objetivo:** `import`, `list`, `compare`, `show`; exit code != 0 si hay regresión (usable en CI).
-- **Al terminar sabrás:** flags y subcomandos (`flag` de stdlib primero; después decidir cobra), stdin/stdout, exit codes.
-- **Criterio de salida:** test end-to-end con el binario compilado: importar dos runs y `flare compare` devuelve 1 ante una regresión.
-
-## M5 — TUI
-- **Objetivo:** lista de runs, vista de comparación, ordenar y filtrar.
-- **Al terminar sabrás:** Bubble Tea (arquitectura Elm: Model/Update/View), lipgloss, cómo testear `Update`.
-- **Criterio de salida:** `flare tui` navega runs y muestra una comparación; `Update` cubierto por tests. Requiere M4.
-
-## M6 — Historia y tendencias
-- **Objetivo:** serie temporal por benchmark entre versiones, detección de regresión en el historial, sparklines en la TUI.
-- **Al terminar sabrás:** análisis de series, metadata git (commit/tag) en runs.
-- **Criterio de salida:** la TUI muestra la evolución de un benchmark y señala tendencias de empeoramiento.
-
-## M7 — Segundo formato (extensibilidad)
-- **Objetivo:** interfaz `Importer` estable y un segundo adaptador (decidir entre Lighthouse JSON u otro).
-- **Al terminar sabrás:** diseño de plugins/adapters, versionado de schema.
-- **Criterio de salida:** `flare import --format <nuevo>` funciona sin tocar `compare`, `store`, `cli` más allá del registro de formatos.
+Hitos completados: M0–M7 y M9 (sus tarjetas están cerradas en el [tablero](https://github.com/users/RafaSG13/projects/7)). Orden: M13 empieza tras M12-02. Las tarjetas de cada hito son los issues del milestone correspondiente.
 
 ## M8 — Release
-- **Objetivo:** `goreleaser` o `go install`, documentación y ejemplos.
-- **Al terminar sabrás:** empaquetado y versionado de releases en Go.
-- **Criterio de salida:** tag `v0.1.0` instalable con un solo comando.
+- **Objetivo:** publicar el tag v0.1.0 (módulo instalable y docs ya listos).
+- **Al terminar sabrás:** versionado semántico y tags en git.
+- **Criterio de salida:** `go install github.com/RafaSG13/flare/cmd/flare@v0.1.0` y `flare --version` imprime `v0.1.0`.
 
-## M9 — Dashboard visual
-- **Objetivo:** TUI con paneles y gráficos (barras base vs head, tabla con flechas, tendencia entre runs) siguiendo el diseño objetivo de `flare.jpeg`, usando `ntcharts`.
-- **Al terminar sabrás:** layouts con lipgloss, componentes de terceros como sub-modelos de Bubble Tea, tests de vistas.
-- **Personalización:** tema con la paleta del logo, selector de gráficos según los datos disponibles y configuración persistente en `.flare/config.json`.
-- **Criterio de salida:** `flare tui` muestra un dashboard navegable solo con teclado. Requiere M5 y M6. Fuera de alcance: métricas que `go test -bench` no produce (RPS, error rate, CPU, memoria).
+## M10 — Estadística fiable
+- **Objetivo:** Separar ruido de cambio real: variabilidad, test de Mann-Whitney U y avisos de pocas muestras.
+- **Al terminar sabrás:** estadística no paramétrica, p-valores, diseño de veredictos.
+- **Criterio de salida:** `flare compare` marca regresión solo si `p < 0.05` y `|Δ| > umbral`, y avisa con `n < 5`.
+
+## M11 — Métricas y entorno
+- **Objetivo:** Dirección de mejora por métrica y metadata del entorno de ejecución.
+- **Al terminar sabrás:** parseo de cabeceras, evolución compatible del schema.
+- **Criterio de salida:** `MB/s` 100→200 es mejora; comparar runs de distinta CPU muestra un aviso.
+
+## M12 — Flujo diario y CI
+- **Objetivo:** Usar flare sin copiar IDs y en pull requests.
+- **Al terminar sabrás:** UX de CLI, salida markdown, GitHub Actions.
+- **Criterio de salida:** `flare compare latest~1 latest --format markdown` funciona en un workflow de ejemplo.
+
+## M13 — Investigar regresiones
+- **Objetivo:** Encontrar desde la CLI en qué run empezó un cambio y exportar historia.
+- **Al terminar sabrás:** reutilizar dominio puro desde varias interfaces, CSV.
+- **Criterio de salida:** `flare history <bench>` imprime la serie con el mayor salto. Requiere M12-02.
+
+## M14 — Más formatos
+- **Objetivo:** Importar hyperfine y Criterion.rs.
+- **Al terminar sabrás:** adaptar formatos externos al schema común.
+- **Criterio de salida:** `flare import --format hyperfine` y `--format criterion` sin tocar `compare`/`store`/`tui`.
