@@ -1,0 +1,20 @@
+go.mod
+  h_e81853c41416fb 4-23
+go.sum
+  h_e81853c41416fb 1-38
+internal/cli/cli.go
+  h_e81853c41416fb 4,39-45
+internal/tui/tui.go
+  h_e81853c41416fb 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f017d818dc3cdf4a0ffa894bf33b75b48474482a",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
