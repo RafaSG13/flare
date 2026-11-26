@@ -1,0 +1,64 @@
+cmd/flare/main.go
+  h_e81853c41416fb 4
+go.mod
+  h_e81853c41416fb 1
+internal/cli/cli.go
+  h_e81853c41416fb 5-6,8,24-27,38-42,62-70
+internal/cli/cli_test.go
+  h_e81853c41416fb 11-13,205-214
+internal/cli/compare.go
+  h_e81853c41416fb 9-10
+internal/cli/import.go
+  h_e81853c41416fb 9-10
+internal/cli/list.go
+  h_e81853c41416fb 11
+internal/cli/render.go
+  h_e81853c41416fb 8
+internal/cli/render_test.go
+  h_e81853c41416fb 7
+internal/compare/compare.go
+  h_e81853c41416fb 6
+internal/compare/compare_test.go
+  h_e81853c41416fb 6
+internal/compare/delta.go
+  h_e81853c41416fb 3
+internal/compare/delta_test.go
+  h_e81853c41416fb 8
+internal/compare/stats.go
+  h_e81853c41416fb 6
+internal/compare/stats_test.go
+  h_e81853c41416fb 7
+internal/importer/gobench/gobench.go
+  h_e81853c41416fb 11
+internal/importer/gobench/gobench_test.go
+  h_e81853c41416fb 7
+internal/model/example_test.go
+  h_e81853c41416fb 8
+internal/store/disk.go
+  h_e81853c41416fb 14
+internal/store/disk_test.go
+  h_e81853c41416fb 15
+internal/store/meta.go
+  h_e81853c41416fb 9
+internal/store/store.go
+  h_e81853c41416fb 6
+internal/tui/report.go
+  h_e81853c41416fb 7
+internal/tui/runs.go
+  h_e81853c41416fb 6-7
+internal/tui/tui.go
+  h_e81853c41416fb 7-8
+internal/tui/tui_test.go
+  h_e81853c41416fb 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "35d13954ca698916144f169de12e7d9fe0684cad",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
