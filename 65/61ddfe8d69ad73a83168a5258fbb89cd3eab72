@@ -1,0 +1,22 @@
+internal/cli/cli_test.go
+  h_e81853c41416fb 5,30,113-155
+internal/cli/compare.go
+  h_e81853c41416fb 4,14-15,21,30-33,35,54-64
+internal/compare/compare.go
+  h_e81853c41416fb 20-22,28-29
+internal/compare/delta.go
+  h_e81853c41416fb 13-17
+internal/compare/verdict.go
+  h_e81853c41416fb 62-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6561ddfe8d69ad73a83168a5258fbb89cd3eab72",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
