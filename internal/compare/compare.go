@@ -3,7 +3,7 @@ package compare
 import (
 	"slices"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // Options tunes a comparison.

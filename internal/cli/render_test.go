@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/compare"
 )
 
 func TestWriteTable(t *testing.T) {

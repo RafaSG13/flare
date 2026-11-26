@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func TestParseSample(t *testing.T) {

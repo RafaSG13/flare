@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // Parse reads the text output of `go test -bench` and returns it as a

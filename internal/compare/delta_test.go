@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func TestDeltaPct(t *testing.T) {

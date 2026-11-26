@@ -5,7 +5,7 @@ import (
 	"io"
 	"text/tabwriter"
 
-	"flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/compare"
 )
 
 // writeTable renders rep as an aligned text table, one row per metric. The

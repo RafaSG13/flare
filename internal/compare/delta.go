@@ -1,6 +1,6 @@
 package compare
 
-import "flare/internal/model"
+import "github.com/RafaSG13/flare/internal/model"
 
 // MetricDelta is the change of one metric between base and head. Base and
 // Head are the medians of the samples of each side.

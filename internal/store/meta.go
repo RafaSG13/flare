@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // CollectMeta gathers the metadata of a run being created now: the current

@@ -3,7 +3,7 @@ package compare
 import (
 	"testing"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func nsBench(name string, nsPerOp float64) model.Benchmark {

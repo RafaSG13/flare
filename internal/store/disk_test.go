@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 func sampleRun(ns float64) model.Run {

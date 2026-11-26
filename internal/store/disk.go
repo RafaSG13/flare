@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // Disk is a Store that keeps each run as a JSON file named <id>.json under

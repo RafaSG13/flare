@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/compare"
 
 	"charm.land/lipgloss/v2"
 )

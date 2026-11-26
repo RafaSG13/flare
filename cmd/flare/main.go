@@ -1,7 +1,7 @@
 package main
 
 import (
-	"flare/internal/cli"
+	"github.com/RafaSG13/flare/internal/cli"
 	"os"
 )
 

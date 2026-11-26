@@ -3,7 +3,7 @@ package store
 import (
 	"errors"
 
-	"flare/internal/model"
+	"github.com/RafaSG13/flare/internal/model"
 )
 
 // ErrNotFound is returned (wrapped) by Get when no run has the requested ID.
