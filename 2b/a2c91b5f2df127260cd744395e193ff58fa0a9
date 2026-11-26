@@ -1,0 +1,18 @@
+internal/compare/compare.go
+  h_e81853c41416fb 41-43,45,54-68
+internal/compare/compare_test.go
+  h_e81853c41416fb 49,54-83
+internal/compare/verdict.go
+  h_e81853c41416fb 13-16,54,56-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2ba2c91b5f2df127260cd744395e193ff58fa0a9",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
