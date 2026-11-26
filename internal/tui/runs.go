@@ -43,13 +43,24 @@ func loadRuns(st store.Store) tea.Cmd {
 // runItem adapts a stored run to the list.DefaultItem interface so the
 // list component can display and filter it.
 type runItem struct {
-	id  string
-	run model.Run
+	id   string
+	run  model.Run
+	mark string // "", markBase or markHead: the role this run has in the pending comparison
 }
 
-// Title is the first line of the entry: the run ID.
+// Roles a marked run plays in a comparison.
+const (
+	markBase = "base"
+	markHead = "head"
+)
+
+// Title is the first line of the entry: the run ID, prefixed with its role
+// when the run is marked for comparison.
 func (r runItem) Title() string {
-	return r.id
+	if r.mark == "" {
+		return r.id
+	}
+	return "[" + r.mark + "] " + r.id
 }
 
 // Description is the second line: label, commit and benchmark count.
