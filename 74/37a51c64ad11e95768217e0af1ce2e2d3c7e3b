@@ -1,0 +1,24 @@
+go.mod
+  h_e81853c41416fb 8
+go.sum
+  h_e81853c41416fb 5-6
+internal/tui/report.go
+  h_e81853c41416fb 1-106
+internal/tui/runs.go
+  h_e81853c41416fb 46-48,51-58,60-63
+internal/tui/tui.go
+  h_e81853c41416fb 5,7,14-24,41-45,60-61,68,70,81-171,177-179
+internal/tui/tui_test.go
+  h_e81853c41416fb 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7437a51c64ad11e95768217e0af1ce2e2d3c7e3b",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
