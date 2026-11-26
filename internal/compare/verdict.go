@@ -59,3 +59,9 @@ func (v Verdict) String() string {
 		return "onlyInHead"
 	}
 }
+
+// MarshalText encodes the verdict as its String name, so JSON output carries
+// "regression" instead of a number.
+func (v Verdict) MarshalText() ([]byte, error) {
+	return []byte(v.String()), nil
+}

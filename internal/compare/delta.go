@@ -10,11 +10,11 @@ import "flare/internal/model"
 // expressed as a percentage (base is 0 and head is not); DeltaPct is then 0
 // and must not be used.
 type MetricDelta struct {
-	Name     string
-	Base     float64
-	Head     float64
-	DeltaPct float64
-	Valid    bool
+	Name     string  `json:"name"`
+	Base     float64 `json:"base"`
+	Head     float64 `json:"head"`
+	DeltaPct float64 `json:"delta_pct"`
+	Valid    bool    `json:"valid"`
 }
 
 // deltaPct returns (head-base)/base*100. ok is false when base is 0, where

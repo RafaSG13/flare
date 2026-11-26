@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -10,12 +11,14 @@ import (
 )
 
 // runCompare implements `flare compare <runA> <runB>`: it loads both runs from
-// .flare/, compares B (head) against A (base) and prints the report as a table.
+// .flare/, compares B (head) against A (base) and prints the report as a table
+// or, with --format json, as indented JSON.
 func runCompare(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
 	threshold := fs.Float64("threshold", compare.DefaultThreshold, "percentage change above which a difference is not noise")
+	format := fs.String("format", "text", "output format: text or json")
 
 	if err := fs.Parse(args); err != nil {
 		return ExitError
@@ -24,8 +27,12 @@ func runCompare(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "flare compare: threshold must be greater than 0, got %g\n", *threshold)
 		return ExitError
 	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(stderr, "flare compare: unsupported format %q\n", *format)
+		return ExitError
+	}
 	if fs.NArg() != 2 {
-		fmt.Fprintln(stderr, "usage: flare compare [--threshold pct] <runA> <runB>")
+		fmt.Fprintln(stderr, "usage: flare compare [--threshold pct] [--format text|json] <runA> <runB>")
 		return ExitError
 	}
 
@@ -43,7 +50,17 @@ func runCompare(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	report := compare.Compare(base, head, compare.Options{Threshold: *threshold})
-	writeTable(stdout, report)
 
+	if *format == "json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(report); err != nil {
+			fmt.Fprintf(stderr, "flare compare: %v\n", err)
+			return ExitError
+		}
+		return ExitOK
+	}
+
+	writeTable(stdout, report)
 	return ExitOK
 }
