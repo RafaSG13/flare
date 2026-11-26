@@ -5,21 +5,20 @@ import (
 	"strings"
 
 	"github.com/RafaSG13/flare/internal/compare"
-	"github.com/RafaSG13/flare/internal/model"
 )
 
-// sortMode selects the order of the benchmarks in the metrics table.
+// sortMode selects the order of the benchmarks in the tables.
 type sortMode int
 
 const (
-	sortByName  sortMode = iota // alphabetical
-	sortByDelta                 // biggest ns/op increase first (worst first)
+	sortByDelta sortMode = iota // biggest increase of the selected metric first (worst first)
+	sortByName                  // alphabetical
 )
 
 // String is the label shown in the table title.
 func (m sortMode) String() string {
 	if m == sortByDelta {
-		return "delta"
+		return "worst first"
 	}
 	return "name"
 }
@@ -34,9 +33,9 @@ func (m sortMode) toggled() sortMode {
 
 // visibleRows returns the benchmarks of rep whose name contains filter
 // (case-insensitive; empty matches all), ordered by mode. sortByDelta puts
-// the largest ns/op increase first; benchmarks without a valid ns/op delta
-// go last. rep is not modified.
-func visibleRows(rep compare.Report, mode sortMode, filter string) []compare.BenchmarkReport {
+// the largest increase of metric first; benchmarks without a valid delta for
+// it go last. rep is not modified.
+func visibleRows(rep compare.Report, mode sortMode, filter, metric string) []compare.BenchmarkReport {
 	filter = strings.ToLower(filter)
 	var rows []compare.BenchmarkReport
 	for _, b := range rep.Benchmarks {
@@ -47,8 +46,8 @@ func visibleRows(rep compare.Report, mode sortMode, filter string) []compare.Ben
 
 	slices.SortStableFunc(rows, func(a, b compare.BenchmarkReport) int {
 		if mode == sortByDelta {
-			da, oka := nsDelta(a)
-			db, okb := nsDelta(b)
+			da, oka := metricDeltaPct(a, metric)
+			db, okb := metricDeltaPct(b, metric)
 			switch {
 			case oka && okb:
 				// Descending: a larger delta sorts first.
@@ -77,10 +76,11 @@ func compareFloat(a, b float64) int {
 	return 0
 }
 
-// nsDelta returns the ns/op delta of b. ok is false when b has no valid one.
-func nsDelta(b compare.BenchmarkReport) (pct float64, ok bool) {
+// metricDeltaPct returns the delta of metric in b. ok is false when b has no
+// valid one.
+func metricDeltaPct(b compare.BenchmarkReport, metric string) (pct float64, ok bool) {
 	for _, m := range b.Metrics {
-		if m.Name == model.MetricNsPerOp && m.Valid {
+		if m.Name == metric && m.Valid {
 			return m.DeltaPct, true
 		}
 	}

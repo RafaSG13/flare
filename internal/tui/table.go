@@ -5,62 +5,32 @@ import (
 	"strings"
 
 	"github.com/RafaSG13/flare/internal/compare"
+	"github.com/RafaSG13/flare/internal/tui/charts"
 )
-
-// Arrows shown next to a delta.
-const (
-	arrowWorse  = "↑" // regression: the value went up (worse)
-	arrowBetter = "↓" // improvement
-	arrowSame   = "→" // noise
-	arrowNA     = "n/a"
-)
-
-// arrow returns the direction mark of a metric delta: ↑ for a regression,
-// ↓ for an improvement, → for noise and n/a when the delta is undefined.
-// v is the verdict of the benchmark; a metric that moved against that
-// verdict (or only a little) counts as unchanged.
-func arrow(v compare.Verdict, m compare.MetricDelta) string {
-	if !m.Valid {
-		return arrowNA
-	}
-	switch {
-	case v == compare.Regression && m.DeltaPct > 0:
-		return arrowWorse
-	case v == compare.Improvement && m.DeltaPct < 0:
-		return arrowBetter
-	}
-	return arrowSame
-}
-
-// formatValue prints a metric value compactly.
-func formatValue(v float64) string {
-	if v >= 1000 {
-		return fmt.Sprintf("%.0f", v)
-	}
-	return fmt.Sprintf("%.4g", v)
-}
 
 // Fixed column widths of the table; the name column takes what is left.
 const (
 	colValue    = 8
-	colDelta    = 9
+	colChange   = 8
+	colVerdict  = 12
 	minNameCol  = 12
 	cursorWidth = 2 // "▸ " or two spaces
 )
 
 // renderTable draws rows as a table of at most w x h cells: one line per
-// benchmark with the values of metric. The row at cursor is highlighted and
-// the visible window follows it when there are more rows than lines.
+// benchmark with the values of metric, the change from base to head and its
+// verdict under threshold. The row at cursor is highlighted and the visible
+// window follows it when there are more rows than lines.
 // Cells are padded as plain text first and styled afterwards, because ANSI
 // escapes would break the alignment.
-func (s styles) renderTable(rows []compare.BenchmarkReport, metric string, cursor, w, h int) string {
+func (s styles) renderTable(rows []compare.BenchmarkReport, metric string, threshold float64, cursor, w, h int) string {
 	if len(rows) == 0 {
 		return s.muted.Render("No benchmarks match")
 	}
 
 	// Base and head are dropped on narrow panels so the name stays readable.
-	full := w >= cursorWidth+minNameCol+2*(colValue+1)+colDelta+1
-	nameW := w - cursorWidth - colDelta - 1
+	full := w >= cursorWidth+minNameCol+2*(colValue+1)+(colChange+1)+(colVerdict+1)
+	nameW := w - cursorWidth - (colChange + 1) - (colVerdict + 1)
 	if full {
 		nameW -= 2 * (colValue + 1)
 	}
@@ -71,7 +41,7 @@ func (s styles) renderTable(rows []compare.BenchmarkReport, metric string, curso
 	if full {
 		header += " " + padLeft("BASE", colValue) + " " + padLeft("HEAD", colValue)
 	}
-	header += " " + padLeft("DELTA", colDelta)
+	header += " " + padLeft("CHANGE", colChange) + " " + pad("VERDICT", colVerdict)
 	b.WriteString(s.header.Render(header))
 
 	visible := max(h-1, 1) // minus the header line
@@ -82,41 +52,42 @@ func (s styles) renderTable(rows []compare.BenchmarkReport, metric string, curso
 	end := min(start+visible, len(rows))
 	for i := start; i < end; i++ {
 		b.WriteString("\n")
-		b.WriteString(s.renderRow(rows[i], metric, i == cursor, nameW, full))
+		b.WriteString(s.renderRow(rows[i], metric, threshold, i == cursor, nameW, full))
 	}
 	return b.String()
 }
 
-// renderRow draws one benchmark. The name is plain or highlighted; the delta
-// column carries the verdict color.
-func (s styles) renderRow(bench compare.BenchmarkReport, metric string, selected bool, nameW int, full bool) string {
+// renderRow draws one benchmark. The name is plain or highlighted; the change
+// and verdict columns carry the verdict color. The verdict of a two-sided
+// benchmark is the one of the selected metric, not the overall one.
+func (s styles) renderRow(bench compare.BenchmarkReport, metric string, threshold float64, selected bool, nameW int, full bool) string {
 	marker, nameStyle := "  ", s.text
 	if selected {
 		marker, nameStyle = "▸ ", s.selected
 	}
 
-	base, head, delta := "", "", ""
+	base, head, change, verdict := "", "", "", "n/a"
+	cell := s.muted
 	switch bench.Verdict {
-	case compare.OnlyInBase:
-		delta = "base only"
-	case compare.OnlyInHead:
-		delta = "head only"
+	case compare.OnlyInBase, compare.OnlyInHead:
+		verdict, cell = charts.VerdictLabel(bench.Verdict), s.verdict(bench.Verdict)
 	default:
-		delta = arrowNA
+		change = "n/a"
 		for _, m := range bench.Metrics {
 			if m.Name != metric {
 				continue
 			}
-			base, head = formatValue(m.Base), formatValue(m.Head)
+			base, head = charts.FormatValue(m.Base), charts.FormatValue(m.Head)
 			if m.Valid {
-				delta = arrow(bench.Verdict, m) + fmt.Sprintf(" %+.1f%%", m.DeltaPct)
+				v := compare.Classify(m.DeltaPct, threshold)
+				change, verdict, cell = fmt.Sprintf("%+.1f%%", m.DeltaPct), charts.VerdictLabel(v), s.verdict(v)
 			}
 		}
 	}
 
-	line := s.selected.Render(marker) + nameStyle.Render(pad(bench.Name, nameW))
+	line := s.selected.Render(marker) + nameStyle.Render(pad(charts.DisplayName(bench.Name), nameW))
 	if full {
 		line += " " + s.text.Render(padLeft(base, colValue)) + " " + s.text.Render(padLeft(head, colValue))
 	}
-	return line + " " + s.verdict(bench.Verdict).Render(padLeft(delta, colDelta))
+	return line + " " + cell.Render(padLeft(change, colChange)) + " " + cell.Render(pad(verdict, colVerdict))
 }

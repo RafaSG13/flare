@@ -1,0 +1,32 @@
+FLARE  baseline · 3a1b5d0 · 11-26 17:42  →  release-1.2 · b30c367 · 11-26 17:42
+✗ 0 worse  ✓ 7 better  · 1 same    ns/op · threshold ±5%
+╭────────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮
+│Benchmarks · ns/op · worst first                                ││distribution  ○ ● ○                                 │
+│  BENCHMARK                  BASE     HEAD   CHANGE VERDICT     ││base above head · overlap = noise                   │
+│▸ Scan/100                  4.12k    3.93k    -4.6% · same      ││Compact    base                         ├█┤ 812k    │
+│  Scan/1000                 39.9k    37.3k    -6.4% ✓ better    ││           head ├█                          -19.3%  │
+│  Get                        48.2     44.6    -7.5% ✓ better    ││DecodeJSON base                          █┤ 3.26k   │
+│  Delete                      205      184   -10.3% ✓ better    ││           head ├█                          -22.1%  │
+│  Compact                    812k     655k   -19.3% ✓ better    ││Delete     base                        ├█▓┤ 205     │
+│  DecodeJSON                3.26k    2.54k   -22.1% ✓ better    ││           head ├█▓┤                        -10.3%  │
+│  Put                         312      230   -26.3% ✓ better    ││EncodeJSON base                          █┤ 1.84k   │
+│  EncodeJSON                1.84k     1.3k   -29.2% ✓ better    ││           head █┤                          -29.2%  │
+│                                                                ││Get        base                       ├▓█▓┤ 48.2    │
+│                                                                ││           head ├▓█─┤                       -7.5%   │
+│                                                                ││Put        base                          █┤ 312     │
+│                                                                ││           head █┤                          -26.3%  │
+│                                                                ││Scan/100   base                     ├─▓█▓─┤ 4.12k   │
+│                                                                ││           head ├─▓█▓─┤                     -4.6%   │
+│                                                                ││Scan/1000  base                       ├▓█▓┤ 39.9k   │
+│                                                                ││           head ├▓█▓┤                       -6.4%   │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+enter history • / filter • [/] chart • m metric • ? help • esc back • q quit

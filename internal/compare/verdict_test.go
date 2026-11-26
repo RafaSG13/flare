@@ -19,19 +19,19 @@ func TestClassify(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := classify(tc.delta, 5); got != tc.want {
-				t.Errorf("classify(%v, 5) = %v, want %v", tc.delta, got, tc.want)
+			if got := Classify(tc.delta, 5); got != tc.want {
+				t.Errorf("Classify(%v, 5) = %v, want %v", tc.delta, got, tc.want)
 			}
 		})
 	}
 }
 
 func TestClassifyUsesGivenThreshold(t *testing.T) {
-	if got := classify(8, 10); got != Noise {
-		t.Errorf("classify(8, 10) = %v, want Noise", got)
+	if got := Classify(8, 10); got != Noise {
+		t.Errorf("Classify(8, 10) = %v, want Noise", got)
 	}
-	if got := classify(8, 2); got != Regression {
-		t.Errorf("classify(8, 2) = %v, want Regression", got)
+	if got := Classify(8, 2); got != Regression {
+		t.Errorf("Classify(8, 2) = %v, want Regression", got)
 	}
 }
 

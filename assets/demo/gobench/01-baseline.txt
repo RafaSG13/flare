@@ -1,0 +1,52 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/acme/kvstore/store
+cpu: Apple M2 Pro
+BenchmarkGet-10      	20684833	        48.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGet-10      	20788464	        48.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGet-10      	20746887	        48.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGet-10      	20602669	        48.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGet-10      	20872120	        47.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPut-10      	 3195541	       312.9 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPut-10      	 3211551	       311.4 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPut-10      	 3205128	       312.0 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPut-10      	 3182848	       314.2 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPut-10      	 3224475	       310.1 ns/op	      96 B/op	       2 allocs/op
+BenchmarkDelete-10   	 4863458	       205.6 ns/op	      32 B/op	       1 allocs/op
+BenchmarkDelete-10   	 4887824	       204.6 ns/op	      32 B/op	       1 allocs/op
+BenchmarkDelete-10   	 4878048	       205.0 ns/op	      32 B/op	       1 allocs/op
+BenchmarkDelete-10   	 4844139	       206.4 ns/op	      32 B/op	       1 allocs/op
+BenchmarkDelete-10   	 4907493	       203.8 ns/op	      32 B/op	       1 allocs/op
+BenchmarkScan/100-10 	  241992	      4132 ns/op	    2688 B/op	       3 allocs/op
+BenchmarkScan/100-10 	  243204	      4112 ns/op	    2688 B/op	       3 allocs/op
+BenchmarkScan/100-10 	  242718	      4120 ns/op	    2688 B/op	       3 allocs/op
+BenchmarkScan/100-10 	  241031	      4149 ns/op	    2688 B/op	       3 allocs/op
+BenchmarkScan/100-10 	  244183	      4095 ns/op	    2688 B/op	       3 allocs/op
+BenchmarkScan/1000-10	   25019	     39970 ns/op	   24704 B/op	       3 allocs/op
+BenchmarkScan/1000-10	   25144	     39770 ns/op	   24704 B/op	       3 allocs/op
+BenchmarkScan/1000-10	   25094	     39850 ns/op	   24704 B/op	       3 allocs/op
+BenchmarkScan/1000-10	   24919	     40129 ns/op	   24704 B/op	       3 allocs/op
+BenchmarkScan/1000-10	   25245	     39611 ns/op	   24704 B/op	       3 allocs/op
+BenchmarkCompact-10  	    1227	    814837 ns/op	  262144 B/op	      40 allocs/op
+BenchmarkCompact-10  	    1233	    810775 ns/op	  262144 B/op	      40 allocs/op
+BenchmarkCompact-10  	    1230	    812400 ns/op	  262144 B/op	      40 allocs/op
+BenchmarkCompact-10  	    1222	    818087 ns/op	  262144 B/op	      40 allocs/op
+BenchmarkCompact-10  	    1238	    807526 ns/op	  262144 B/op	      40 allocs/op
+PASS
+ok  	github.com/acme/kvstore/store	41.627s
+goos: darwin
+goarch: arm64
+pkg: github.com/acme/kvstore/codec
+cpu: Apple M2 Pro
+BenchmarkEncodeJSON-10	  541852	      1846 ns/op	     512 B/op	       6 allocs/op
+BenchmarkEncodeJSON-10	  544567	      1836 ns/op	     512 B/op	       6 allocs/op
+BenchmarkEncodeJSON-10	  543478	      1840 ns/op	     512 B/op	       6 allocs/op
+BenchmarkEncodeJSON-10	  539700	      1853 ns/op	     512 B/op	       6 allocs/op
+BenchmarkEncodeJSON-10	  546758	      1829 ns/op	     512 B/op	       6 allocs/op
+BenchmarkDecodeJSON-10	  305830	      3270 ns/op	    1104 B/op	      21 allocs/op
+BenchmarkDecodeJSON-10	  307363	      3253 ns/op	    1104 B/op	      21 allocs/op
+BenchmarkDecodeJSON-10	  306748	      3260 ns/op	    1104 B/op	      21 allocs/op
+BenchmarkDecodeJSON-10	  304616	      3283 ns/op	    1104 B/op	      21 allocs/op
+BenchmarkDecodeJSON-10	  308600	      3240 ns/op	    1104 B/op	      21 allocs/op
+PASS
+ok  	github.com/acme/kvstore/codec	13.084s

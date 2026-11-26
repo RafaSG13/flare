@@ -1,4 +1,4 @@
-.PHONY: vet test build run check
+.PHONY: vet test build run check demo-import demo-clean
 
 vet:
 	go vet ./...
@@ -14,3 +14,9 @@ run:
 	go run ./cmd/flare
 
 check: vet test build
+
+demo-import:
+	sh assets/demo/import.sh
+
+demo-clean:
+	sh assets/demo/clean.sh

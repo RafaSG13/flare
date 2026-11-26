@@ -1,0 +1,32 @@
+FLARE  baseline · 3a1b5d0 · 11-26 17:42  →  release-1.2 · b30c367 · 11-26 17:42
+✗ 0 worse  ✓ 7 better  · 1 same    ns/op · threshold ±5%
+╭────────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮
+│Benchmarks · ns/op · worst first                                ││delta  ● ○ ○                                        │
+│  BENCHMARK                  BASE     HEAD   CHANGE VERDICT     ││vs base · right = worse · ┆ ±5%                     │
+│▸ Scan/100                  4.12k    3.93k    -4.6% · same      ││Scan/100               ┆██│  ┆             -4.6%    │
+│  Scan/1000                 39.9k    37.3k    -6.4% ✓ better    ││Scan/1000              ███│  ┆             -6.4%    │
+│  Get                        48.2     44.6    -7.5% ✓ better    ││Get                   ████│  ┆             -7.5%    │
+│  Delete                      205      184   -10.3% ✓ better    ││Delete               █████│  ┆             -10.3%   │
+│  Compact                    812k     655k   -19.3% ✓ better    ││Compact         ██████████│  ┆             -19.3%   │
+│  DecodeJSON                3.26k    2.54k   -22.1% ✓ better    ││DecodeJSON     ███████████│  ┆             -22.1%   │
+│  Put                         312      230   -26.3% ✓ better    ││Put         ██████████████│  ┆             -26.3%   │
+│  EncodeJSON                1.84k     1.3k   -29.2% ✓ better    ││EncodeJSON ███████████████│  ┆             -29.2%   │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+│                                                                ││                                                    │
+╰────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯
+enter history • / filter • [/] chart • m metric • ? help • esc back • q quit

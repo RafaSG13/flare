@@ -13,8 +13,8 @@ const (
 	minHeight = 24
 )
 
-// chromeRows is how many rows the header and the shortcut bar take.
-const chromeRows = 2
+// chromeRows is how many rows the two header lines and the shortcut bar take.
+const chromeRows = 3
 
 // panelSize is the outer size of a panel, borders included.
 type panelSize struct{ W, H int }
@@ -24,16 +24,24 @@ func tooSmall(width, height int) bool {
 	return width < minWidth || height < minHeight
 }
 
-// layout splits a width x height terminal into the left panel (about 60 %
+// layout splits a width x height terminal into the left panel (about 55 %
 // of the width), the right panel (the rest) and the whole body between the
 // header and the shortcut bar.
 func layout(width, height int) (left, right, body panelSize) {
 	bodyH := max(height-chromeRows, 0)
-	leftW := width * 60 / 100
+	leftW := width * 55 / 100
 	left = panelSize{W: leftW, H: bodyH}
 	right = panelSize{W: width - leftW, H: bodyH}
 	body = panelSize{W: width, H: bodyH}
 	return left, right, body
+}
+
+// split cuts body into a top panel (about 45 % of the height) and a bottom
+// panel (the rest), both of full width.
+func split(body panelSize) (top, bottom panelSize) {
+	top = panelSize{W: body.W, H: body.H * 45 / 100}
+	bottom = panelSize{W: body.W, H: body.H - top.H}
+	return top, bottom
 }
 
 // renderPanel draws a bordered panel of outer size sz. The title is the
