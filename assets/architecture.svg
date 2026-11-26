@@ -27,20 +27,20 @@
 </defs>
   <rect class="frame" x="1" y="1" width="998" height="418" rx="16"/>
   <text class="title" x="32" y="44">Package layers</text>
-  <text class="note" x="32" y="66">An arrow points from a package to one it imports. Nothing points upward.</text>
+  <text class="note" x="32" y="66">An arrow points to what a package imports.</text>
 
   <rect class="entry" x="430" y="30" width="140" height="44" rx="10"/>
   <text class="code" x="500" y="57" text-anchor="middle">cmd/flare</text>
 
   <path class="edge" d="M 500 74 L 500 92 L 350 92 L 350 108" marker-end="url(#arrow)"/>
 
-  <rect class="ui" x="250" y="108" width="200" height="58" rx="10"/>
+  <rect class="ui" x="230" y="108" width="240" height="58" rx="10"/>
   <text class="code" x="350" y="133" text-anchor="middle">cli</text>
   <text class="note" x="350" y="152" text-anchor="middle">subcommands · flags · exit codes</text>
   <rect class="ui" x="550" y="108" width="200" height="58" rx="10"/>
   <text class="code" x="650" y="133" text-anchor="middle">tui</text>
   <text class="note" x="650" y="152" text-anchor="middle">Bubble Tea · theme · charts</text>
-  <path class="edge" d="M 450 137 L 550 137" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 470 137 L 550 137" marker-end="url(#arrow)"/>
 
   <path class="edge" d="M 300 166 L 140 220" marker-end="url(#arrow)"/>
   <path class="edge" d="M 330 166 L 380 220" marker-end="url(#arrow)"/>
