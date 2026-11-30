@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/RafaSG13/flare/internal/compare"
 	"github.com/RafaSG13/flare/internal/model"
@@ -90,11 +91,11 @@ func press(t *testing.T, m Model, keys ...string) Model {
 }
 
 // compareModel returns a model in viewCompare for runs a (base) and b (head)
-// with every run loaded for the charts.
+// with every run loaded for the charts. The list shows c, b, a: newest first.
 func compareModel(t *testing.T) Model {
 	t.Helper()
 	m := newTestModel(t, Options{})
-	m = press(t, m, "space", "down", "space", "enter")
+	m = press(t, m, "down", "space", "down", "space", "enter")
 	return m
 }
 
@@ -127,21 +128,21 @@ func TestRunsLoadedPopulatesList(t *testing.T) {
 
 func TestMarkingKeepsOrderAndCapsAtTwo(t *testing.T) {
 	m := newTestModel(t, Options{})
-	m = press(t, m, "space", "down", "space", "down", "space") // third mark ignored
+	m = press(t, m, "space", "down", "space", "down", "space") // marks c, b; a is ignored
 
-	if want := []string{"a", "b"}; !slices.Equal(m.marked, want) {
+	if want := []string{"b", "c"}; !slices.Equal(m.marked, want) {
 		t.Fatalf("got marked %v, want %v", m.marked, want)
 	}
 
 	m = press(t, m, "up", "space") // unmark b
-	if want := []string{"a"}; !slices.Equal(m.marked, want) {
+	if want := []string{"c"}; !slices.Equal(m.marked, want) {
 		t.Errorf("after unmark: got marked %v, want %v", m.marked, want)
 	}
 }
 
 func TestMarksAreChronological(t *testing.T) {
 	m := newTestModel(t, Options{})
-	m = press(t, m, "down", "down", "space", "up", "up", "space") // mark c (day 3) first, then a (day 1)
+	m = press(t, m, "space", "down", "down", "space") // mark c (day 3) first, then a (day 1)
 	if want := []string{"a", "c"}; !slices.Equal(m.marked, want) {
 		t.Fatalf("got marked %v, want %v", m.marked, want)
 	}
@@ -156,6 +157,79 @@ func TestMarksAreChronological(t *testing.T) {
 	d := m.report.Benchmarks[0].Metrics[0]
 	if d.Base != 100 || d.Head != 300 || !m.report.HasRegression {
 		t.Errorf("got %v -> %v regression=%v, want 100 -> 300 as a regression", d.Base, d.Head, m.report.HasRegression)
+	}
+}
+
+func TestRunListNewestFirstWithVsPrevious(t *testing.T) {
+	m := newTestModel(t, Options{})
+	var ids []string
+	byID := map[string]runItem{}
+	for _, it := range m.list.Items() {
+		ri := it.(runItem)
+		ids = append(ids, ri.id)
+		byID[ri.id] = ri
+	}
+	if want := []string{"c", "b", "a"}; !slices.Equal(ids, want) {
+		t.Fatalf("got list order %v, want %v", ids, want)
+	}
+	for _, tc := range []struct {
+		id            string
+		worse, better int
+		hasPrev       bool
+	}{
+		{"c", 1, 0, true}, // 200 -> 300
+		{"b", 1, 0, true}, // 100 -> 200
+		{"a", 0, 0, false},
+	} {
+		ri := byID[tc.id]
+		if ri.worse != tc.worse || ri.better != tc.better || ri.hasPrev != tc.hasPrev {
+			t.Errorf("%s: got worse=%d better=%d hasPrev=%v, want %d %d %v",
+				tc.id, ri.worse, ri.better, ri.hasPrev, tc.worse, tc.better, tc.hasPrev)
+		}
+	}
+
+	got := ansi.Strip(m.View().Content) // header words are styled separately
+	for _, want := range []string{"FLARE · Runs · 3 runs", "VS PREVIOUS", "✗ 1", "first run", "space marks a run"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %q, want it to contain %q", got, want)
+		}
+	}
+
+	got = ansi.Strip(press(t, m, "space", "down", "space").View().Content)
+	for _, want := range []string{" BASE ", " HEAD ", "enter compares them"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("two marked: got %q, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestRunListImprovementAndSame(t *testing.T) {
+	st := newFakeStore(
+		[]string{"a", "b", "c"},
+		map[string]model.Run{"a": runWith(300, 1), "b": runWith(150, 2), "c": runWith(150, 3)},
+	)
+	m := newModel(st, Options{})
+	m = update(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = update(t, m, runCmd(t, m.Init()))
+
+	for _, it := range m.list.Items() {
+		ri := it.(runItem)
+		switch ri.id {
+		case "b":
+			if ri.better != 1 || ri.worse != 0 {
+				t.Errorf("b: got better=%d worse=%d, want 1 0", ri.better, ri.worse)
+			}
+		case "c":
+			if ri.better != 0 || ri.worse != 0 {
+				t.Errorf("c: got better=%d worse=%d, want 0 0", ri.better, ri.worse)
+			}
+		}
+	}
+	got := m.View().Content
+	for _, want := range []string{"✓ 1", "· same"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %q, want it to contain %q", got, want)
+		}
 	}
 }
 

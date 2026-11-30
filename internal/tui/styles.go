@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 
 	"github.com/RafaSG13/flare/internal/compare"
@@ -21,6 +22,8 @@ type styles struct {
 	bad        lipgloss.Style // regressions
 	warn       lipgloss.Style // benchmarks present on one side only
 	border     lipgloss.Style // panel frame
+	base       lipgloss.Style // BASE role pill: base series color of the charts (Primary)
+	head       lipgloss.Style // HEAD role pill: head series color of the charts (Accent)
 }
 
 // newStyles builds the styles of theme t. Good and Bad are only used for
@@ -37,7 +40,23 @@ func newStyles(t theme.Theme) styles {
 		bad:        lipgloss.NewStyle().Foreground(t.Bad),
 		warn:       lipgloss.NewStyle().Foreground(t.Warn),
 		border:     lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(t.Border),
+		// Reversed, so the pill needs no contrast color and works on both themes.
+		base: lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(t.Primary),
+		head: lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(t.Accent),
 	}
+}
+
+// inputStyles are the text input styles of s, with the cursor in the
+// primary color of t.
+func inputStyles(s styles, t theme.Theme) textinput.Styles {
+	in := textinput.DefaultStyles(true)
+	in.Focused.Prompt = s.selected
+	in.Focused.Text = s.text
+	in.Focused.Placeholder = s.muted
+	in.Blurred.Prompt = s.muted
+	in.Blurred.Text = s.text
+	in.Cursor.Color = t.Primary
+	return in
 }
 
 // verdict returns the style a result with verdict v is drawn with.

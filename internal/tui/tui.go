@@ -114,12 +114,14 @@ func newModel(st store.Store, opts Options) Model {
 		opts:   opts,
 		keys:   newKeyMap(),
 		help:   help.New(),
-		list:   list.New(nil, list.NewDefaultDelegate(), 0, 0),
+		list:   list.New(nil, runDelegate{}, 0, 0),
 		metric: opts.Metric,
 		input:  in,
 	}
-	m.list.Title = "Runs"
-	m.list.SetShowHelp(false) // the shortcut bar replaces the list help
+	m.list.SetShowHelp(false)      // the shortcut bar replaces the list help
+	m.list.SetShowStatusBar(false) // the panel title says what is shown
+	m.list.SetStatusBarItemName("run", "runs")
+	m.list.FilterInput.Prompt = "/ "
 	m.applyTheme(opts.Theme)
 	return m
 }
@@ -135,14 +137,26 @@ func (m *Model) applyTheme(t theme.Theme) {
 	m.help.Styles.FullDesc = m.st.muted
 	m.help.Styles.FullSeparator = m.st.muted
 	m.help.Styles.Ellipsis = m.st.muted
-	m.list.Styles.Title = m.st.title
+	// list.New copies the pagination dots once and never applies
+	// Styles.Filter to FilterInput, so both are set directly.
+	m.list.SetDelegate(runDelegate{st: m.st})
+	m.list.Styles.TitleBar = lipgloss.NewStyle() // column header row only, no padding
+	m.list.Styles.Title = m.st.header
+	m.list.Styles.NoItems = m.st.muted
+	m.list.Styles.ArabicPagination = m.st.muted
+	m.list.Styles.PaginationStyle = lipgloss.NewStyle().PaddingLeft(cursorWidth)
+	m.list.Paginator.ActiveDot = m.st.selected.Render("●") // same dots as chartPanel
+	m.list.Paginator.InactiveDot = m.st.muted.Render("○")
+	in := inputStyles(m.st, t)
+	m.list.FilterInput.SetStyles(in)
+	m.input.SetStyles(in) // the dashboard filter gets the same look
 }
 
 // Init is called once at startup. It returns the command that loads the
 // stored runs in the background; the result arrives in Update as a
 // runsLoadedMsg.
 func (m Model) Init() tea.Cmd {
-	return loadRuns(m.store)
+	return loadRuns(m.store, m.opts.Threshold)
 }
 
 // savedMsg reports the outcome of saving the settings.
@@ -162,9 +176,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, nil
 		}
+		// m.runs feeds the charts, oldest first; the list shows newest first.
 		m.runs = make([]charts.Run, 0, len(msg.items))
-		for _, it := range msg.items {
-			ri := it.(runItem)
+		for i := len(msg.items) - 1; i >= 0; i-- {
+			ri := msg.items[i].(runItem)
 			m.runs = append(m.runs, charts.Run{ID: ri.id, Run: ri.run})
 		}
 		return m, m.list.SetItems(msg.items)
@@ -177,7 +192,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.list.SetSize(msg.Width, max(msg.Height-1, 0)) // one row for the shortcut bar
+		_, _, body := layout(msg.Width, msg.Height)
+		m.list.SetSize(max(body.W-2, 0), max(body.H-3, 0)) // panel borders (2) and panel title (1)
+		m.list.Title = runColumnsHeader(m.list.Width())
 		m.help.SetWidth(msg.Width)
 		return m, nil
 	}
@@ -503,24 +520,13 @@ func (m Model) View() tea.View {
 	switch {
 	case m.err != nil:
 		v = tea.NewView(fmt.Sprintf("Error: %v", m.err))
-	case m.mode == viewList:
-		v = tea.NewView(m.viewList())
+	case m.mode == viewList && len(m.list.Items()) == 0:
+		v = tea.NewView(m.st.muted.Render("No runs available. Use `flare import`."))
 	default:
 		v = tea.NewView(m.viewDashboard())
 	}
 	v.AltScreen = true
 	return v
-}
-
-// viewList renders the run list and its shortcut bar.
-func (m Model) viewList() string {
-	if len(m.list.Items()) == 0 {
-		return "No runs available. Use `flare import`."
-	}
-	if m.showHelp {
-		return m.helpPanel(panelSize{W: max(m.width, 20), H: max(m.height, 8)})
-	}
-	return m.list.View() + "\n" + m.footer()
 }
 
 // footer is the shortcut bar, or the filter input while it is focused.
@@ -536,8 +542,8 @@ func (m Model) helpPanel(sz panelSize) string {
 	return m.st.renderPanel("Help", m.help.FullHelpView(m.keys.fullHelp()), sz)
 }
 
-// viewDashboard renders the compare and history screens: header, body and
-// shortcut bar, or a notice when the terminal is too small.
+// viewDashboard renders every screen with runs: header, body and shortcut
+// bar, or a notice when the terminal is too small.
 func (m Model) viewDashboard() string {
 	if tooSmall(m.width, m.height) {
 		return m.st.warn.Render(fmt.Sprintf(
@@ -550,6 +556,8 @@ func (m Model) viewDashboard() string {
 	switch {
 	case m.showHelp:
 		main = m.helpPanel(body)
+	case m.mode == viewList:
+		main = m.runsPanel(body)
 	case m.mode == viewHistory:
 		main = m.historyBody(body)
 	case m.mode == viewTrends:
@@ -571,6 +579,8 @@ func (m Model) viewDashboard() string {
 func (m Model) headerLines() (string, string) {
 	var line1, line2 string
 	switch m.mode {
+	case viewList:
+		line1, line2 = m.listHeader()
 	case viewTrends:
 		line1, line2 = m.trendsHeader()
 	case viewHistory:
@@ -682,4 +692,14 @@ func (m Model) metricsPanel(sz panelSize) string {
 	}
 	rows := visibleRows(m.report, m.sort, m.filter, m.metric)
 	return m.st.renderPanel(title, m.st.renderTable(rows, m.metric, m.opts.Threshold, m.cursor, sz.W-2, sz.H-3), sz)
+}
+
+// runsPanel is the run list in a panel of size sz; its title shows the
+// applied "/" filter.
+func (m Model) runsPanel(sz panelSize) string {
+	title := fmt.Sprintf("Runs · newest first · threshold ±%g%%", m.opts.Threshold)
+	if m.list.FilterState() == list.FilterApplied {
+		title += fmt.Sprintf(" · /%s · %d of %d", m.list.FilterValue(), len(m.list.VisibleItems()), len(m.list.Items()))
+	}
+	return m.st.renderPanel(title, m.list.View(), sz)
 }
