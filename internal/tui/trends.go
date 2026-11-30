@@ -151,16 +151,7 @@ func (m Model) handleTrendsKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 // trendsHeader: which runs the screen covers, then how many benchmarks are
 // worsening, improving or stable over all of them (ignoring the filter).
 func (m Model) trendsHeader() (string, string) {
-	line1 := m.st.title.Render("FLARE") + m.st.text.Render(" · Trends · ")
-	switch len(m.runs) {
-	case 0:
-		line1 += m.st.text.Render("0 runs")
-	default:
-		runs := slices.Clone(m.runs)
-		slices.SortStableFunc(runs, func(a, b charts.Run) int { return a.Run.Meta.Date.Compare(b.Run.Meta.Date) })
-		oldest, newest := runs[0], runs[len(runs)-1]
-		line1 += m.st.text.Render(fmt.Sprintf("%d runs: %s → %s", len(runs), runTitle(oldest.ID, oldest.Run), runTitle(newest.ID, newest.Run)))
-	}
+	line1 := m.st.title.Render("FLARE") + m.st.text.Render(" · Trends · "+m.runSpan())
 
 	var worsening, improving, stable, few int
 	for _, r := range m.buildTrendRows("") {
