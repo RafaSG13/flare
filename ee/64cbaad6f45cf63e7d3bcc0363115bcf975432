@@ -1,0 +1,22 @@
+internal/tui/runs.go
+  h_e81853c41416fb 4-6,10,13,22,26-30,36,42-71,77,79-84,93-131,135-140,142-145,147-162,164-169,172-214
+internal/tui/styles.go
+  h_e81853c41416fb 4,25-26,43-45,49-61
+internal/tui/trends.go
+  h_e81853c41416fb 154
+internal/tui/tui.go
+  h_e81853c41416fb 117,121-124,140-152,159,179,181-182,195-197,523-524,545-546,559-560,582-583,696-705
+internal/tui/tui_test.go
+  h_e81853c41416fb 12,94,98,131,133,138,145,163-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ee64cbaad6f45cf63e7d3bcc0363115bcf975432",
+  "prompts": {},
+  "humans": {
+    "h_e81853c41416fb": {
+      "author": "RafaSG13 <rafasrrg13@gmail.com>"
+    }
+  }
+}
