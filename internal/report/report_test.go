@@ -11,6 +11,7 @@ import (
 	"github.com/RafaSG13/flare/internal/metrics"
 	"github.com/RafaSG13/flare/internal/report"
 	"github.com/RafaSG13/flare/internal/runlog"
+	"github.com/RafaSG13/flare/internal/trace"
 )
 
 // sample builds one finished sample of a case with the given total tokens.
@@ -366,5 +367,77 @@ func TestComparisonNeedsTwoSamplesPerCase(t *testing.T) {
 	}
 	if f := findKind(r, "noise", "b", ""); f == nil || !strings.Contains(f.Message, "too few") {
 		t.Errorf("noise finding %+v, want one about too few samples", f)
+	}
+}
+
+// withSkills sets the skills a sample loaded and its tool path.
+func withSkills(loaded []string, path ...string) func(*report.Sample) {
+	return func(s *report.Sample) {
+		s.Metrics.Tools.Skills = loaded
+		s.Metrics.Tools.Path = path
+		s.Metrics.Tools.Calls = len(path)
+	}
+}
+
+func withContext(tokens int64, skills ...trace.Skill) func(*report.Sample) {
+	return func(s *report.Sample) {
+		s.Metrics.Context = &metrics.Context{Tokens: &tokens, Skills: skills, SkillBytes: 100 * len(skills)}
+	}
+}
+
+func withRedundant(n int) func(*report.Sample) {
+	return func(s *report.Sample) { s.Metrics.Tools.Redundant = n }
+}
+
+var (
+	greeter  = trace.Skill{Name: "greeter", Description: "Use when the user asks for a pirate greeting or a pirate welcome message."}
+	welcomer = trace.Skill{Name: "welcomer", Description: "Use when the user asks for a greeting or a welcome message."}
+	pdf      = trace.Skill{Name: "pdf", Description: "Extract text and tables from PDF files."}
+)
+
+func TestSkillAndHesitationFindings(t *testing.T) {
+	ctx := withContext(20000, greeter, welcomer, pdf, greeter)
+	crowded := config("crowded", "e",
+		sample("greet", 1, runlog.StatusPass, 1000, ctx, withSkills([]string{"greeter"}, "Skill")),
+		sample("greet", 2, runlog.StatusFail, 1000, ctx, withSkills([]string{"welcomer"}, "Skill")),
+		sample("greet", 3, runlog.StatusFail, 1000, ctx, withSkills([]string{"greeter", "welcomer"}, "Skill", "Skill")),
+		sample("read", 1, runlog.StatusPass, 1000, ctx, withRedundant(2), withSkills(nil, "Read", "Read", "Grep")),
+		sample("read", 2, runlog.StatusPass, 1000, ctx, withRedundant(1), withSkills(nil, "Grep", "Read")),
+		sample("read", 3, runlog.StatusPass, 1000, ctx, withRedundant(0), withSkills(nil, "Bash", "Read")))
+	lean := config("lean", "e",
+		sample("greet", 1, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills([]string{"greeter"}, "Skill")),
+		sample("greet", 2, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills([]string{"greeter"}, "Skill")),
+		sample("greet", 3, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills([]string{"greeter"}, "Skill")),
+		sample("read", 1, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills(nil, "Read")),
+		sample("read", 2, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills(nil, "Read")),
+		sample("read", 3, runlog.StatusPass, 1000, withContext(8000, greeter), withSkills(nil, "Read")))
+	r, err := report.Build([]report.Config{crowded, lean})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		kind, config, caseID, severity, text string
+	}{
+		{"skill-duplicate", "crowded", "", report.Medium, `skill "greeter" is advertised 2 times`},
+		{"skill-overlap", "crowded", "", report.Medium, "1 pair of advertised skills have overlapping descriptions, so the model has to guess between them: greeter (loaded) / welcomer (loaded) (0.75, shared: greet, message, welcome; only greeter says: pirate; only welcomer says: nothing)"},
+		{"skill-mix", "crowded", "greet", report.Medium, "loads more than one skill in 1 of 3 samples (greeter + welcomer)"},
+		{"skill-choice", "crowded", "greet", report.Medium, "({greeter} in 1, {welcomer} in 1, {greeter, welcomer} in 1)"},
+		{"redundant-calls", "crowded", "read", report.Low, "repeats an identical tool call 1.0 times per sample"},
+		{"divergent-paths", "crowded", "read", report.Low, "different sequence of tools in each of its 3 samples"},
+		{"context-gap", "crowded", "", report.Medium, `2.5× the context of "lean" (20.0k vs 8000 tokens before the task)`},
+	}
+	for _, tt := range tests {
+		f := findKind(r, tt.kind, tt.config, tt.caseID)
+		if f == nil || f.Severity != tt.severity || !strings.Contains(f.Message, tt.text) {
+			t.Errorf("%s: finding %+v, want %s containing %q", tt.kind, f, tt.severity, tt.text)
+		}
+	}
+	for _, f := range r.Findings {
+		if f.Config == "lean" {
+			t.Errorf("lean configuration has a finding: %+v", f)
+		}
+	}
+	if c := r.Configs; c[0].ContextTokens == nil || *c[1].ContextTokens != 20000 || c[1].Redundant != 0.5 {
+		t.Errorf("summaries %+v %+v, want context tokens and 0.5 redundant calls per sample for crowded", c[0], c[1])
 	}
 }

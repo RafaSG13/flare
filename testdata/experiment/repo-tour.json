@@ -1,7 +1,7 @@
 {
   "schema": "flare.experiment/v1",
   "name": "repo-tour",
-  "description": "Cases tagged train are for optimizing a harness, holdout for confirming a change on cases it was not tuned on. Seven small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill. Evaluators are harness-neutral.",
+  "description": "Cases tagged train are for optimizing a harness, holdout for confirming a change on cases it was not tuned on. Eight small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, a skill, and a skill that competes with a similar one (use-skill-crowded runs in its own workdir with two overlapping greeting skills). Evaluators are harness-neutral.",
   "workdir": "../workdirs/mini-repo",
   "evaluators": [
     { "type": "no_tool_errors" },
@@ -45,6 +45,16 @@
       "evaluators": [
         { "type": "exact", "value": "391", "required": true },
         { "type": "max_tool_calls", "name": "no-tools-needed", "max": 0 }
+      ]
+    },
+    {
+      "id": "use-skill-crowded",
+      "tags": ["train"],
+      "workdir": "../workdirs/crowded-skills",
+      "prompt": "Give me a pirate greeting. Use the skill you have for it and answer with the greeting only.",
+      "evaluators": [
+        { "type": "contains", "value": "Ahoy, matey", "required": true },
+        { "type": "skill_used", "skill": "greeter" }
       ]
     },
     {
