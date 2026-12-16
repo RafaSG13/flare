@@ -11,7 +11,7 @@ Flare evaluates and optimizes coding-agent harnesses: run an experiment of cases
 1. **Experiment**: cases plus evaluators (deterministic checks on the answer and assertions on the trace). *Implemented.*
 2. **Task**: run a harness (Claude Code, omp, pi) with a given model and effort on each case, in an isolated working directory. *Implemented.*
 3. **Traces**: tool calls, thinking, skills and per-request API latencies normalized across harnesses; raw requests captured by a reverse proxy. *Implemented.*
-4. **Metrics**: tool-call counts, tokens, failures per tool call, input/output size.
+4. **Metrics**: tool-call counts and failures, tokens, input/output sizes, latencies. *Implemented.*
 5. **Report**: compare configurations and show what to optimize.
 
 See [ROADMAP.md](ROADMAP.md) for the iteration plan.
@@ -54,6 +54,26 @@ Unless `-proxy=false`, the harness talks to a local reverse proxy that forwards 
 Useful flags: `-case <id>` runs one case, `-auto-approve` lets the agent use Bash and Edit in headless mode, `-bin <path>` selects the executable, `-arg <flag>` (repeatable) passes extra arguments to the harness (for example `-arg --no-skills`), `-timeout` bounds each case (default 10m).
 
 Harness specifics: `-effort` maps to `--effort` (claude-code) and `--thinking` (omp, pi); there is no temperature option because none of the three CLIs exposes one. Tool names stay native (`Read` in claude-code, `read` in omp and pi).
+
+### Metrics
+
+`flare run` prints a metrics line per case and saves `<case>.metrics.json`. Any saved trace can be measured on its own:
+
+```sh
+./bin/flare metrics testdata/trace/go-version-metrics.json            # text
+./bin/flare metrics -json .flare/runs/*/go-version.trace.json         # JSON array, one entry per trace
+```
+
+```
+go-version (claude-code) 4.5s
+  tools    2 calls, 1 errors (50% failed): Bash 1 (1 failed), Read 1
+  tokens   51.9k total: in 4, out 106, cache read 34.8k, cache write 17.0k (harness)
+  api      2 requests, 0 failed; latency mean 800ms p95 1s max 1s; ttfb mean 600ms p95 800ms
+           output per response: mean 53, max 71 tokens (2 responses)
+  size     api requests 6.0 KB / responses 768 B, tools in 53 B / out 24 B, answer 6 chars
+```
+
+Tokens come from the harness (exact for the whole run). Without that, they are summed from the proxy-captured responses; with neither, they show as `unknown`. API latencies, request counts and byte sizes need the capture proxy. Percentiles use the nearest-rank method.
 
 ### Convert an existing stream
 
