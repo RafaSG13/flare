@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +68,13 @@ func TestRunPass(t *testing.T) {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("stdout missing %q:\n%s", want, stdout.String())
 		}
+	}
+
+	if want := "  metrics: 1 tool calls (0 failed) · 39.8k tokens (in 6, out 56)\n"; !strings.Contains(stdout.String(), want) {
+		t.Errorf("stdout missing %q:\n%s", want, stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(out, "go-version.metrics.json")); err != nil {
+		t.Errorf("metrics file: %v", err)
 	}
 
 	args, _ := os.ReadFile(argsFile)
@@ -234,5 +242,64 @@ func TestRunWithoutProxyDoesNotCapture(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "go-version.requests.jsonl")); !os.IsNotExist(err) {
 		t.Errorf("requests file exists without a proxy (stat err %v)", err)
+	}
+}
+
+const metricsTrace = "../../testdata/trace/go-version-metrics.json"
+
+func TestMetricsText(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"metrics", metricsTrace}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	for _, want := range []string{
+		"go-version (claude-code) 4.5s",
+		"tools    2 calls, 1 errors (50% failed): Bash 1 (1 failed), Read 1",
+		"tokens   51.9k total: in 4, out 106, cache read 34.8k, cache write 17.0k (harness)",
+		"api      2 requests, 0 failed; latency mean 800ms p95 1s max 1s; ttfb mean 600ms p95 800ms",
+		"output per response: mean 53, max 71 tokens (2 responses)",
+		"api requests 6.0 KB / responses 768 B, tools in 53 B / out 24 B, answer 6 chars",
+	} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("output missing %q:\n%s", want, stdout.String())
+		}
+	}
+}
+
+func TestMetricsJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"metrics", "-json", metricsTrace, "../../testdata/trace/go-version-fail.json"}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	var got []struct {
+		Tools  struct{ Calls, Errors int }
+		Tokens *struct{ Total int64 }
+		API    *struct{ Requests int }
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil || len(got) != 2 {
+		t.Fatalf("output %q: %v, want a JSON array of 2", stdout.String(), err)
+	}
+	if got[0].Tools.Calls != 2 || got[0].Tokens == nil || got[0].Tokens.Total != 51910 || got[0].API == nil || got[0].API.Requests != 2 {
+		t.Errorf("first %+v", got[0])
+	}
+	if got[1].Tokens != nil || got[1].API != nil || got[1].Tools.Errors != 1 {
+		t.Errorf("second %+v, want unknown tokens and API, 1 tool error", got[1])
+	}
+}
+
+func TestMetricsErrors(t *testing.T) {
+	tests := []struct {
+		name, want string
+		args       []string
+	}{
+		{"no files", "want at least 1 trace file", []string{"metrics"}},
+		{"missing file", "nope.json", []string{"metrics", "nope.json"}},
+		{"not a trace", "trace:", []string{"metrics", "../../testdata/experiment/repo-qa.json"}},
+	}
+	for _, tt := range tests {
+		var stdout, stderr bytes.Buffer
+		if code := cli.Run(tt.args, &stdout, &stderr); code != cli.ExitError || !strings.Contains(stderr.String(), tt.want) {
+			t.Errorf("%s: exit %d stderr %q, want ExitError containing %q", tt.name, code, stderr.String(), tt.want)
+		}
 	}
 }

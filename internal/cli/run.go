@@ -13,6 +13,7 @@ import (
 
 	"github.com/RafaSG13/flare/internal/experiment"
 	"github.com/RafaSG13/flare/internal/harness"
+	"github.com/RafaSG13/flare/internal/metrics"
 	"github.com/RafaSG13/flare/internal/proxy"
 	"github.com/RafaSG13/flare/internal/task"
 	"github.com/RafaSG13/flare/internal/trace"
@@ -121,6 +122,11 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		}
 		cr := c.Evaluate(res.Trace)
 		printCase(stdout, cr, runSuffix(res))
+		m := metrics.Compute(res.Trace)
+		fmt.Fprintf(stdout, "  metrics: %s\n", metricsLine(m))
+		if werr := writeJSON(base+".metrics.json", m); werr != nil {
+			fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+		}
 		if !cr.Passed {
 			failed++
 		}
@@ -173,6 +179,20 @@ func fileName(id string) string {
 		}
 		return r
 	}, id)
+}
+
+func writeJSON(path string, v any) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func writeTrace(path string, t trace.Trace) error {
