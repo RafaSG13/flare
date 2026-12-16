@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" width="100%" role="img" aria-label="Flare pipeline in five steps: an experiment of cases and evaluators, a task that runs the harness (claude-code, omp or pi) behind a capture proxy, traces with steps, requests and preamble, metrics, and a report with ranking, intervals and findings. Every sample is saved in the run directory.">
+<title>Flare pipeline in five steps: an experiment of cases and evaluators, a task that runs the harness (claude-code, omp or pi) behind a capture proxy, traces with steps, requests and preamble, metrics, and a report with ranking, intervals and findings. Every sample is saved in the run directory.</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0891b2"/></marker>
+<style>
+.frame  { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.source { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.step   { fill: #f0f9ff; stroke: #0369a1; stroke-width: 1.5; }
+.core   { fill: #e0f2fe; stroke: #075985; stroke-width: 2; }
+.out    { fill: #ecfeff; stroke: #22d3ee; stroke-width: 1.5; }
+.edge   { stroke: #0891b2; stroke-width: 1.5; fill: none; }
+.back   { stroke: #0891b2; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+.title  { font: 600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.label  { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.note   { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+.code   { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; fill: #1f2328; }
+.tag    { font: 600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0369a1; }
+@media (prefers-color-scheme: dark) {
+  .frame  { fill: #0d1117; stroke: #30363d; }
+  .source { fill: #161b22; stroke: #30363d; }
+  .step   { fill: #0c1a24; stroke: #0ea5e9; }
+  .core   { fill: #0c1a24; stroke: #7dd3fc; }
+  .out    { fill: #0b2229; stroke: #67e8f9; }
+  .edge, .back { stroke: #22d3ee; }
+  .title, .label, .code { fill: #e6edf3; }
+  .note   { fill: #8b949e; }
+  .tag    { fill: #7dd3fc; }
+}
+</style>
+</defs>
+  <rect class="frame" x="1" y="1" width="998" height="298" rx="16"/>
+  <text class="title" x="32" y="40">How Flare turns an experiment into a report</text>
+  <rect class="core" x="32" y="78" width="156" height="150" rx="10"/>
+  <text class="label" x="110.0" y="104" text-anchor="middle">1 Experiment</text>
+  <text class="code" x="110.0" y="127" text-anchor="middle">flare validate</text>
+  <text class="note" x="110.0" y="147" text-anchor="middle">cases + evaluators</text>
+  <text class="note" x="110.0" y="163" text-anchor="middle">output and trace checks</text>
+  <text class="note" x="110.0" y="179" text-anchor="middle">flare.experiment/v1</text>
+  <rect class="step" x="227" y="78" width="156" height="150" rx="10"/>
+  <text class="label" x="305.0" y="104" text-anchor="middle">2 Task</text>
+  <text class="code" x="305.0" y="127" text-anchor="middle">flare run</text>
+  <text class="note" x="305.0" y="147" text-anchor="middle">claude-code · omp · pi</text>
+  <text class="note" x="305.0" y="163" text-anchor="middle">isolated workdir copy</text>
+  <text class="note" x="305.0" y="179" text-anchor="middle">capture proxy</text>
+  <rect class="step" x="422" y="78" width="156" height="150" rx="10"/>
+  <text class="label" x="500.0" y="104" text-anchor="middle">3 Traces</text>
+  <text class="code" x="500.0" y="127" text-anchor="middle">*.trace.json</text>
+  <text class="code" x="500.0" y="144" text-anchor="middle">*.requests.jsonl</text>
+  <text class="note" x="500.0" y="164" text-anchor="middle">steps, tool calls, skills</text>
+  <text class="note" x="500.0" y="180" text-anchor="middle">API requests, preamble</text>
+  <rect class="step" x="617" y="78" width="156" height="150" rx="10"/>
+  <text class="label" x="695.0" y="104" text-anchor="middle">4 Metrics</text>
+  <text class="code" x="695.0" y="127" text-anchor="middle">flare metrics</text>
+  <text class="note" x="695.0" y="147" text-anchor="middle">tokens, tool calls</text>
+  <text class="note" x="695.0" y="163" text-anchor="middle">failures, latencies</text>
+  <text class="note" x="695.0" y="179" text-anchor="middle">p50 / p95</text>
+  <rect class="core" x="812" y="78" width="156" height="150" rx="10"/>
+  <text class="label" x="890.0" y="104" text-anchor="middle">5 Report</text>
+  <text class="code" x="890.0" y="127" text-anchor="middle">flare report</text>
+  <text class="code" x="890.0" y="144" text-anchor="middle">flare compare</text>
+  <text class="note" x="890.0" y="164" text-anchor="middle">ranking, 95% interval</text>
+  <text class="note" x="890.0" y="180" text-anchor="middle">findings, decision</text>
+  <path class="edge" d="M 188 153.0 L 227 153.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 383 153.0 L 422 153.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 578 153.0 L 617 153.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 773 153.0 L 812 153.0" marker-end="url(#arrow)"/>
+  <rect class="out" x="32" y="248" width="936" height="38" rx="10"/>
+  <text class="note" x="500" y="272" text-anchor="middle">Every sample is saved in the run directory: run.json, &lt;case&gt;.&lt;k&gt;.trace.json, .raw.jsonl, .requests.jsonl, .metrics.json</text>
+</svg>

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="100%" role="img" aria-label="Two ways to use Flare. From your harness: you ask an agent to optimize, it loads the flare-optimize skill, then runs flare run, flare report and flare compare and keeps a change only when Flare says adopt. By hand: you validate an experiment, run it with several samples, then report and compare. Both end in the same Flare CLI, which writes run directories and a journal.">
+<title>Two ways to use Flare. From your harness: you ask an agent to optimize, it loads the flare-optimize skill, then runs flare run, flare report and flare compare and keeps a change only when Flare says adopt. By hand: you validate an experiment, run it with several samples, then report and compare. Both end in the same Flare CLI, which writes run directories and a journal.</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0891b2"/></marker>
+<style>
+.frame  { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.source { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.step   { fill: #f0f9ff; stroke: #0369a1; stroke-width: 1.5; }
+.core   { fill: #e0f2fe; stroke: #075985; stroke-width: 2; }
+.out    { fill: #ecfeff; stroke: #22d3ee; stroke-width: 1.5; }
+.edge   { stroke: #0891b2; stroke-width: 1.5; fill: none; }
+.back   { stroke: #0891b2; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+.title  { font: 600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.label  { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.note   { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+.code   { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; fill: #1f2328; }
+.tag    { font: 600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0369a1; }
+@media (prefers-color-scheme: dark) {
+  .frame  { fill: #0d1117; stroke: #30363d; }
+  .source { fill: #161b22; stroke: #30363d; }
+  .step   { fill: #0c1a24; stroke: #0ea5e9; }
+  .core   { fill: #0c1a24; stroke: #7dd3fc; }
+  .out    { fill: #0b2229; stroke: #67e8f9; }
+  .edge, .back { stroke: #22d3ee; }
+  .title, .label, .code { fill: #e6edf3; }
+  .note   { fill: #8b949e; }
+  .tag    { fill: #7dd3fc; }
+}
+</style>
+</defs>
+  <rect class="frame" x="1" y="1" width="998" height="598" rx="16"/>
+  <text class="title" x="32" y="40">Two ways to use Flare, one engine</text>
+  <text class="tag" x="32" y="82" text-anchor="start">FROM YOUR HARNESS</text>
+  <text class="tag" x="518" y="82" text-anchor="start">BY HAND</text>
+  <rect class="source" x="32" y="96" width="450" height="76" rx="10"/>
+  <text class="label" x="257.0" y="122" text-anchor="middle">You ask the agent</text>
+  <text class="code" x="257.0" y="145" text-anchor="middle">&quot;optimize my harness&quot;</text>
+  <text class="note" x="257.0" y="165" text-anchor="middle">with an experiment and limits</text>
+  <rect class="step" x="32" y="196" width="450" height="76" rx="10"/>
+  <text class="label" x="257.0" y="222" text-anchor="middle">The agent loads the skill</text>
+  <text class="code" x="257.0" y="245" text-anchor="middle">skills/flare-optimize</text>
+  <text class="note" x="257.0" y="265" text-anchor="middle">symlinked into ~/.claude or ~/.omp</text>
+  <rect class="step" x="32" y="296" width="450" height="76" rx="10"/>
+  <text class="label" x="257.0" y="322" text-anchor="middle">The agent runs the loop</text>
+  <text class="code" x="257.0" y="345" text-anchor="middle">flare run · report · compare</text>
+  <text class="note" x="257.0" y="365" text-anchor="middle">one change at a time; keeps it only on adopt</text>
+  <rect class="source" x="518" y="96" width="450" height="76" rx="10"/>
+  <text class="label" x="743.0" y="122" text-anchor="middle">You write or pick an experiment</text>
+  <text class="code" x="743.0" y="145" text-anchor="middle">flare validate exp.json</text>
+  <text class="note" x="743.0" y="165" text-anchor="middle">cases tagged train and holdout</text>
+  <rect class="step" x="518" y="196" width="450" height="76" rx="10"/>
+  <text class="label" x="743.0" y="222" text-anchor="middle">You run it, several samples</text>
+  <text class="code" x="743.0" y="245" text-anchor="middle">flare run -n 5 | -budget 30</text>
+  <text class="note" x="743.0" y="265" text-anchor="middle">-vs, -more, -max-tokens</text>
+  <rect class="step" x="518" y="296" width="450" height="76" rx="10"/>
+  <text class="label" x="743.0" y="322" text-anchor="middle">You read and decide</text>
+  <text class="code" x="743.0" y="345" text-anchor="middle">flare report · flare compare</text>
+  <text class="note" x="743.0" y="365" text-anchor="middle">exit 0 adopt, 1 reject, 3 inconclusive</text>
+  <path class="edge" d="M 257 172 L 257 196" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 743 172 L 743 196" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 257 272 L 257 296" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 743 272 L 743 296" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 257 372 L 257 424" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 743 372 L 743 424" marker-end="url(#arrow)"/>
+  <rect class="core" x="32" y="424" width="936" height="76" rx="10"/>
+  <text class="label" x="500.0" y="450" text-anchor="middle">Flare CLI (bin/flare)</text>
+  <text class="code" x="500.0" y="473" text-anchor="middle">validate · run · metrics · report · compare · skills · convert</text>
+  <text class="note" x="500.0" y="493" text-anchor="middle">same experiment, same scores, same decision rule</text>
+  <path class="edge" d="M 500 500 L 500 528" marker-end="url(#arrow)"/>
+  <rect class="out" x="250" y="528" width="500" height="48" rx="10"/>
+  <text class="label" x="500" y="557" text-anchor="middle">run directories + journal.jsonl</text>
+</svg>
