@@ -3,24 +3,32 @@
 ## Project Overview
 Flare is a Go CLI that evaluates and optimizes coding-agent harnesses (Claude Code, omp, pi). Pipeline: **Experiment** (cases + evaluators) → **Task** (run a harness with model/effort/temperature) → **Traces** (tool calls, thinking, skills, latencies) → **Metrics** → **Report**. It is built by iterations; see `ROADMAP.md`.
 
-**Status: iteration 1 (Experiment).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/cli` (`validate`, `evaluate`). Not implemented: Task, harness adapters, proxy, metrics, report. Do not assume they exist.
+**Status: iteration 2 (Task + harness adapters).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: proxy, metrics, report. Do not assume they exist.
 
 ## Architecture & Data Flow
 Strict dependency direction, never reversed:
 
 ```
-cmd/flare -> cli -> experiment -> evaluator -> trace
-                 \-> trace
+cmd/flare -> cli -> task -> harness -> trace
+                 \-> experiment -> evaluator -> trace
 ```
+`cli` also imports `harness` and `trace` directly.
 
-- `trace` imports nothing from the project; `evaluator` imports only `trace`; `experiment` imports `evaluator` and `trace`.
-- `trace`, `evaluator` and `experiment` are pure: no file I/O, only `io.Reader`. File access lives in `cli`.
+- `trace` imports nothing from the project; `evaluator` and `harness` import only `trace`; `experiment` imports `evaluator` and `trace`; `task` imports `harness` and `trace`.
+- `trace`, `evaluator`, `experiment` and `harness` are pure: no file I/O, no processes, only `io.Reader`. `task` is the only package that starts processes and copies directories (process start sits behind `task.Exec`). File access for experiments and traces lives in `cli`.
 - `cli` holds parsing, I/O and rendering, no evaluation logic. `cmd/flare` only boots `cli`.
 
-Flow: experiment JSON → `experiment.Load` (compiles evaluators) → `Case.Evaluate(trace)` → `CaseResult` rendered by `cli`.
+Flow: experiment JSON → `experiment.Load` → `task.Run` (copy workdir, run `harness.Command`, `harness.Parse` the stdout) → `trace.Trace` → `Case.Evaluate` → `CaseResult` rendered by `cli`. `evaluate` skips the run and loads a saved trace.
+
+## Harness adapters
+`harness.Harness` = `Name`, `Command(cfg, prompt)`, `Parse(io.Reader)`. Registry in `internal/harness/harness.go`.
+- `claude-code`: `claude -p --output-format stream-json --verbose`; reads `assistant`/`user`/`result` events, skips sub-agent events (`parent_tool_use_id`), skill = `Skill` tool `input.skill`.
+- `omp`, `pi`: `-p --mode json --no-session`; one shared parser (`piwire.go`) over `message_end` events; skill = `read` of `skill://<name>` or `<dir>/SKILL.md`. pi rejects `--` before the prompt; the others need it.
+- Adapters ignore unknown events and fail on a missing terminal event (`result` / `agent_end`) or an error stop reason.
+- Fixtures in `testdata/raw/`: claude-code and omp are real, sanitized captures; `pi/skill.jsonl` is hand-written from pi's documented types (no pi credentials were available).
 
 ## Schemas
-- `flare.experiment/v1`: `{schema, name, description?, evaluators?[], cases[]{id, prompt, tags?, evaluators?[]}}`. Experiment-level evaluators apply to every case and run first. Unknown fields are rejected. Validation reports every violation at once (`errors.Join`); a JSON error stops early.
+- `flare.experiment/v1`: `{schema, name, description?, workdir?, evaluators?[], cases[]{id, prompt, tags?, workdir?, evaluators?[]}}`. `workdir` is a template directory (relative to the experiment file); a case value overrides the experiment value. Experiment-level evaluators apply to every case and run first. Unknown fields are rejected. Validation reports every violation at once (`errors.Join`); a JSON error stops early.
 - `flare.trace/v1`: `{schema, case_id?, harness?, output, steps[]{kind: text|thinking|tool_call, text?, tool?{id?, name, input?, output?, is_error?, skill?}}}`. `ToolCall.Skill` is set by harness adapters so evaluators do not depend on the harness. Tool names are native to each harness (`Read` in Claude Code, `read` in omp/pi), not normalized. Future usage/latency data are new fields inside v1.
 
 ## Evaluator types

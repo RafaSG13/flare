@@ -9,8 +9,8 @@ Flare evaluates and optimizes coding-agent harnesses: run an experiment of cases
 ## Pipeline
 
 1. **Experiment**: cases plus evaluators (deterministic checks on the answer and assertions on the trace). *Implemented.*
-2. **Task**: run a harness (Claude Code, omp, pi) with a given model, effort and temperature on each case.
-3. **Traces**: tool calls, thinking, skills, latencies, normalized across harnesses.
+2. **Task**: run a harness (Claude Code, omp, pi) with a given model and effort on each case, in an isolated working directory. *Implemented.*
+3. **Traces**: tool calls, thinking and skills normalized across harnesses. *Implemented*; latencies and raw requests are still to come.
 4. **Metrics**: tool-call counts, tokens, failures per tool call, input/output size.
 5. **Report**: compare configurations and show what to optimize.
 
@@ -32,6 +32,31 @@ make build
 #   FAIL  no_tool_errors    1 tool errors (first: Bash)
 #   FAIL  contains          output does not contain "1.27.4"
 #   FAIL  read-go-mod       tool "Read" called 0 times (want >= 1)
+```
+
+### Run an experiment through a harness
+
+```sh
+# run every case in an isolated copy of the case's workdir, save the traces, evaluate them
+./bin/flare run -harness claude-code -model haiku -effort low testdata/experiment/smoke.json
+./bin/flare run -harness omp         -model haiku -effort low testdata/experiment/smoke.json
+./bin/flare run -harness pi          -model anthropic/claude-haiku-4-5 testdata/experiment/smoke.json
+# run: harness omp, 1 cases, traces in .flare/runs/20261216-111900-omp
+# case go-version: PASS (3/3 passed) in 3.5s
+#   ...
+# summary: 1/1 cases passed, 0 failed, 0 errors
+```
+
+Each case leaves `<case>.trace.json` (normalized) and `<case>.raw.jsonl` (the harness's own stream) in the output directory. The experiment's optional `workdir` is a template directory, relative to the experiment file, copied fresh for every run.
+
+Useful flags: `-case <id>` runs one case, `-auto-approve` lets the agent use Bash and Edit in headless mode, `-bin <path>` selects the executable, `-arg <flag>` (repeatable) passes extra arguments to the harness (for example `-arg --no-skills`), `-timeout` bounds each case (default 10m).
+
+Harness specifics: `-effort` maps to `--effort` (claude-code) and `--thinking` (omp, pi); there is no temperature option because none of the three CLIs exposes one. Tool names stay native (`Read` in claude-code, `read` in omp and pi).
+
+### Convert an existing stream
+
+```sh
+./bin/flare convert -harness omp -case go-version raw.jsonl > trace.json
 ```
 
 Exit codes: `0` success, `1` an evaluator failed, `2` usage, I/O or validation error.
