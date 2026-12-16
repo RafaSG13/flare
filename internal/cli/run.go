@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/RafaSG13/flare/internal/harness"
 	"github.com/RafaSG13/flare/internal/metrics"
 	"github.com/RafaSG13/flare/internal/proxy"
+	"github.com/RafaSG13/flare/internal/runlog"
 	"github.com/RafaSG13/flare/internal/task"
 	"github.com/RafaSG13/flare/internal/trace"
 )
@@ -40,7 +42,13 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	caseID := fs.String("case", "", "run only this case (default: all)")
 	out := fs.String("out", "", "directory for traces (default: .flare/runs/<timestamp>-<harness>)")
 	timeout := fs.Duration("timeout", 10*time.Minute, "time limit per case")
+	samples := fs.Int("n", 1, "runs per case; more than one gives pass rates instead of a single draw")
+	label := fs.String("label", "", "name of this configuration in reports (default: harness, model and effort)")
 	if err := fs.Parse(args); err != nil {
+		return ExitError
+	}
+	if *samples < 1 {
+		fmt.Fprintln(stderr, "flare: run: -n must be >= 1")
 		return ExitError
 	}
 	if *harnessName == "" {
@@ -83,9 +91,17 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	}
 
 	cfg := harness.Config{Model: *model, Effort: *effort, AutoApprove: *autoApprove, Bin: *bin, ExtraArgs: extra}
-	fmt.Fprintf(stdout, "run: harness %s, %d cases, traces in %s\n", h.Name(), len(cases), outDir)
+	fmt.Fprintf(stdout, "run: harness %s, %d cases x %d samples, traces in %s\n", h.Name(), len(cases), *samples, outDir)
 
-	failed, errored := 0, 0
+	manifest := runlog.Manifest{
+		Schema: runlog.SchemaV1, Experiment: exp.Name, Label: *label, Harness: h.Name(), Model: *model, Effort: *effort,
+		AutoApprove: *autoApprove, Args: extra, Proxy: *useProxy, Started: time.Now().UTC(), Samples: *samples,
+	}
+	if manifest.Label == "" {
+		manifest.Label = defaultLabel(h.Name(), *model, *effort, extra)
+	}
+
+	failed, errored, total := 0, 0, 0
 	for _, c := range cases {
 		template := c.Workdir
 		if template != "" && !filepath.IsAbs(template) {
@@ -95,44 +111,77 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		if *useProxy {
 			spec.Upstream = *upstream
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
-		res, err := task.Run(ctx, h, cfg, spec, task.ExecOS)
-		cancel()
+		for k := 1; k <= *samples; k++ {
+			total++
+			name := fileName(c.ID)
+			display := c.ID
+			if *samples > 1 {
+				name += "." + strconv.Itoa(k)
+				display = fmt.Sprintf("%s#%d", c.ID, k)
+			}
+			entry := runlog.Case{ID: c.ID, Sample: k}
 
-		base := filepath.Join(outDir, fileName(c.ID))
-		if len(res.Raw) > 0 {
-			if werr := os.WriteFile(base+".raw.jsonl", res.Raw, 0o644); werr != nil {
-				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+			ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+			res, err := task.Run(ctx, h, cfg, spec, task.ExecOS)
+			cancel()
+			entry.DurationMs = float64(res.Duration.Microseconds()) / 1000
+
+			base := filepath.Join(outDir, name)
+			if len(res.Raw) > 0 {
+				if werr := os.WriteFile(base+".raw.jsonl", res.Raw, 0o644); werr != nil {
+					fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+				} else {
+					entry.Raw = name + ".raw.jsonl"
+				}
 			}
-		}
-		if len(res.Requests) > 0 {
-			if werr := writeRequests(base+".requests.jsonl", res.Requests); werr != nil {
-				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+			if len(res.Requests) > 0 {
+				if werr := writeRequests(base+".requests.jsonl", res.Requests); werr != nil {
+					fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+				} else {
+					entry.Requests = name + ".requests.jsonl"
+				}
 			}
-		}
-		if err != nil {
-			errored++
-			fmt.Fprintf(stdout, "case %s: ERROR %v\n", c.ID, err)
-			continue
-		}
-		if werr := writeTrace(base+".trace.json", res.Trace); werr != nil {
-			fmt.Fprintf(stderr, "flare: run: %v\n", werr)
-			errored++
-			continue
-		}
-		cr := c.Evaluate(res.Trace)
-		printCase(stdout, cr, runSuffix(res))
-		m := metrics.Compute(res.Trace)
-		fmt.Fprintf(stdout, "  metrics: %s\n", metricsLine(m))
-		if werr := writeJSON(base+".metrics.json", m); werr != nil {
-			fmt.Fprintf(stderr, "flare: run: %v\n", werr)
-		}
-		if !cr.Passed {
-			failed++
+			if err != nil {
+				errored++
+				entry.Status, entry.Error = runlog.StatusError, err.Error()
+				manifest.Cases = append(manifest.Cases, entry)
+				fmt.Fprintf(stdout, "case %s: ERROR %v\n", display, err)
+				continue
+			}
+			if werr := writeTrace(base+".trace.json", res.Trace); werr != nil {
+				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+				errored++
+				entry.Status, entry.Error = runlog.StatusError, werr.Error()
+				manifest.Cases = append(manifest.Cases, entry)
+				continue
+			}
+			entry.Trace = name + ".trace.json"
+
+			cr := c.Evaluate(res.Trace)
+			entry.Results = cr.Results
+			entry.Status = runlog.StatusPass
+			if !cr.Passed {
+				entry.Status = runlog.StatusFail
+				failed++
+			}
+			cr.CaseID = display
+			printCase(stdout, cr, runSuffix(res))
+			m := metrics.Compute(res.Trace)
+			fmt.Fprintf(stdout, "  metrics: %s\n", metricsLine(m))
+			if werr := writeJSON(base+".metrics.json", m); werr != nil {
+				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+			} else {
+				entry.Metrics = name + ".metrics.json"
+			}
+			manifest.Cases = append(manifest.Cases, entry)
 		}
 	}
 
-	fmt.Fprintf(stdout, "summary: %d/%d cases passed, %d failed, %d errors\n", len(cases)-failed-errored, len(cases), failed, errored)
+	if werr := writeManifest(filepath.Join(outDir, "run.json"), manifest); werr != nil {
+		fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+		return ExitError
+	}
+	fmt.Fprintf(stdout, "summary: %d/%d samples passed, %d failed, %d errors (%s)\n", total-failed-errored, total, failed, errored, manifest.Label)
 	switch {
 	case errored > 0:
 		return ExitError
@@ -140,6 +189,35 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return ExitFail
 	}
 	return ExitOK
+}
+
+// defaultLabel names a configuration after what distinguishes it.
+func defaultLabel(harness, model, effort string, extra []string) string {
+	label := harness
+	switch {
+	case model != "" && effort != "":
+		label += " " + model + "/" + effort
+	case model != "":
+		label += " " + model
+	case effort != "":
+		label += " default/" + effort
+	}
+	if len(extra) > 0 {
+		label += " +" + strings.Join(extra, " ")
+	}
+	return label
+}
+
+func writeManifest(path string, m runlog.Manifest) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := m.Write(f); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // runSuffix describes a finished run: wall time and, when captured, the API

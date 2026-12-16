@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/RafaSG13/flare/internal/cli"
+	"github.com/RafaSG13/flare/internal/runlog"
 	"github.com/RafaSG13/flare/internal/trace"
 )
 
@@ -64,7 +65,7 @@ func TestRunPass(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("exit %d, stdout %q stderr %q", code, stdout.String(), stderr.String())
 	}
-	for _, want := range []string{"run: harness omp, 1 cases", "case go-version: PASS (2/2 passed) in ", "summary: 1/1 cases passed, 0 failed, 0 errors"} {
+	for _, want := range []string{"run: harness omp, 1 cases x 1 samples", "case go-version: PASS (2/2 passed) in ", "summary: 1/1 samples passed, 0 failed, 0 errors (omp haiku/low)"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("stdout missing %q:\n%s", want, stdout.String())
 		}
@@ -107,7 +108,7 @@ func TestRunEvaluatorFailure(t *testing.T) {
 	if code != cli.ExitFail {
 		t.Errorf("exit %d, want ExitFail; stdout %q", code, stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "summary: 0/1 cases passed, 1 failed, 0 errors") {
+	if !strings.Contains(stdout.String(), "summary: 0/1 samples passed, 1 failed, 0 errors") {
 		t.Errorf("stdout:\n%s", stdout.String())
 	}
 }
@@ -301,5 +302,142 @@ func TestMetricsErrors(t *testing.T) {
 		if code := cli.Run(tt.args, &stdout, &stderr); code != cli.ExitError || !strings.Contains(stderr.String(), tt.want) {
 			t.Errorf("%s: exit %d stderr %q, want ExitError containing %q", tt.name, code, stderr.String(), tt.want)
 		}
+	}
+}
+
+func TestRunSamplesAndManifest(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	exp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-n", "2", "-label", "baseline", "-proxy=false", "-out", out, exp}, &stdout, &stderr)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+	for _, want := range []string{"1 cases x 2 samples", "case go-version#1: PASS", "case go-version#2: PASS", "summary: 2/2 samples passed, 0 failed, 0 errors (baseline)"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("stdout missing %q:\n%s", want, stdout.String())
+		}
+	}
+
+	f, err := os.Open(filepath.Join(out, "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	m, err := runlog.Load(f)
+	if err != nil {
+		t.Fatalf("manifest: %v", err)
+	}
+	if m.Experiment != "e" || m.Label != "baseline" || m.Harness != "omp" || m.Samples != 2 || m.Proxy || len(m.Cases) != 2 {
+		t.Errorf("manifest %+v", m)
+	}
+	c := m.Cases[1]
+	if c.ID != "go-version" || c.Sample != 2 || c.Status != runlog.StatusPass || c.Trace != "go-version.2.trace.json" || len(c.Results) != 1 || !c.Results[0].Passed {
+		t.Errorf("second sample %+v", c)
+	}
+	for _, name := range []string{c.Trace, c.Raw, c.Metrics} {
+		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+			t.Errorf("file %q listed in the manifest: %v", name, err)
+		}
+	}
+}
+
+func TestRunManifestRecordsErrorsAndFailures(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "echo 'No API key' >&2; exit 3")
+	exp := experimentDir(t, `{"type":"no_tool_errors"}`)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-proxy=false", "-out", out, exp}, &stdout, &stderr)
+	f, _ := os.Open(filepath.Join(out, "run.json"))
+	defer f.Close()
+	m, err := runlog.Load(f)
+	if err != nil || len(m.Cases) != 1 || m.Cases[0].Status != runlog.StatusError || !strings.Contains(m.Cases[0].Error, "No API key") || m.Cases[0].Trace != "" {
+		t.Errorf("manifest %+v (err %v), want one error sample without a trace", m, err)
+	}
+}
+
+func TestReportComparesRuns(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	passExp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
+	failExp := experimentDir(t, `{"type":"contains","value":"9.9.9"}`)
+	good, bad := t.TempDir(), t.TempDir()
+	var stdout, stderr bytes.Buffer
+	for _, r := range []struct{ dir, exp, label string }{{good, passExp, "good"}, {bad, failExp, "bad"}} {
+		cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-n", "2", "-label", r.label, "-proxy=false", "-out", r.dir, r.exp}, &stdout, &stderr)
+	}
+
+	stdout.Reset()
+	// Given in the "wrong" order: the ranking must still put the passing run first.
+	if code := cli.Run([]string{"report", bad, good}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"Experiment e: 2 configurations, 1 case",
+		"  1  good",
+		"  2  bad",
+		"2/2",
+		`bad, case go-version: evaluator "contains" failed in 2 of 2 samples: output does not contain "9.9.9"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Index(out, "  1  good") > strings.Index(out, "  2  bad") {
+		t.Errorf("good not ranked before bad:\n%s", out)
+	}
+
+	stdout.Reset()
+	if code := cli.Run([]string{"report", "-format", "json", good, bad}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("json exit %d", code)
+	}
+	var rep struct {
+		Experiment string
+		Configs    []struct {
+			Rank     int
+			Label    string
+			PassRate float64 `json:"pass_rate"`
+		}
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil || rep.Experiment != "e" || len(rep.Configs) != 2 || rep.Configs[0].Label != "good" || rep.Configs[1].PassRate != 0 {
+		t.Errorf("json report %+v (err %v)", rep, err)
+	}
+
+	stdout.Reset()
+	if code := cli.Run([]string{"report", "-format", "markdown", good}, &stdout, &stderr); code != cli.ExitOK || !strings.Contains(stdout.String(), "# Flare report: e") {
+		t.Errorf("markdown exit %d:\n%s", code, stdout.String())
+	}
+}
+
+func TestReportErrors(t *testing.T) {
+	notARun := t.TempDir()
+	tests := []struct {
+		name, want string
+		args       []string
+	}{
+		{"no dirs", "want at least 1 run directory", []string{"report"}},
+		{"bad format", `unknown format "xml"`, []string{"report", "-format", "xml", notARun}},
+		{"not a run dir", "is it a `flare run` output directory?", []string{"report", notARun}},
+	}
+	for _, tt := range tests {
+		var stdout, stderr bytes.Buffer
+		if code := cli.Run(tt.args, &stdout, &stderr); code != cli.ExitError || !strings.Contains(stderr.String(), tt.want) {
+			t.Errorf("%s: exit %d stderr %q, want ExitError containing %q", tt.name, code, stderr.String(), tt.want)
+		}
+	}
+
+	// Runs of different experiments cannot be compared.
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	a, b := t.TempDir(), t.TempDir()
+	expA := experimentDir(t, `{"type":"no_tool_errors"}`)
+	expB := filepath.Join(t.TempDir(), "other.json")
+	writeFile(t, expB, `{"schema":"flare.experiment/v1","name":"other","cases":[{"id":"x","prompt":"p","evaluators":[{"type":"no_tool_errors"}]}]}`)
+	var stdout, stderr bytes.Buffer
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-proxy=false", "-out", a, expA}, &stdout, &stderr)
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-proxy=false", "-out", b, expB}, &stdout, &stderr)
+	stderr.Reset()
+	if code := cli.Run([]string{"report", a, b}, &stdout, &stderr); code != cli.ExitError || !strings.Contains(stderr.String(), `different experiments: "e" and "other"`) {
+		t.Errorf("exit %d stderr %q", code, stderr.String())
 	}
 }
