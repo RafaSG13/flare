@@ -14,56 +14,102 @@ import (
 // loads several skills or a different one each time, repeated work, no
 // settled strategy, and a heavy preamble.
 
-// advertisedSkills analyzes the skills the harness advertised (from the first
-// sample with a captured context): duplicated names and overlapping
-// descriptions. Overlaps that involve a skill the run actually loaded come
-// first and raise the severity.
-func advertisedSkills(s Summary, ss []Sample) []Finding {
-	var ctx *metrics.Context
+// advertisedSkills analyzes the skills the harness advertised: duplicated
+// names and overlapping descriptions. Cases can run in different workdirs and
+// so see different skills, so each case's first captured context is analyzed
+// on its own; a conflict found in only some cases names them. Overlaps that
+// involve a skill the run loaded come first and raise the severity.
+func advertisedSkills(s Summary, ss []Sample, cases []string) []Finding {
 	loaded := map[string]bool{}
+	ctxByCase := map[string]*metrics.Context{}
 	for _, smp := range ss {
 		if smp.Metrics == nil {
 			continue
 		}
-		if ctx == nil && smp.Metrics.Context != nil {
-			ctx = smp.Metrics.Context
+		if ctxByCase[smp.Case.ID] == nil && smp.Metrics.Context != nil {
+			ctxByCase[smp.Case.ID] = smp.Metrics.Context
 		}
 		for _, k := range smp.Metrics.Tools.Skills {
 			loaded[k] = true
 		}
 	}
-	if ctx == nil {
+	type seen struct {
+		overlap skillset.Overlap
+		dup     skillset.Duplicate
+		cases   []string
+	}
+	var overlaps, dups []*seen
+	overlapIdx, dupIdx := map[string]*seen{}, map[string]*seen{}
+	analyzed, most := 0, 0
+	var mostBytes int
+	for _, id := range cases {
+		ctx := ctxByCase[id]
+		if ctx == nil {
+			continue
+		}
+		analyzed++
+		if len(ctx.Skills) > most {
+			most, mostBytes = len(ctx.Skills), ctx.SkillBytes
+		}
+		skills := make([]skillset.Skill, len(ctx.Skills))
+		for i, k := range ctx.Skills {
+			skills[i] = skillset.Skill{Name: k.Name, Description: k.Description}
+		}
+		a := skillset.Analyze(skills)
+		for _, o := range a.Overlaps {
+			key := o.A + "\x00" + o.B
+			if overlapIdx[key] == nil {
+				overlapIdx[key] = &seen{overlap: o}
+				overlaps = append(overlaps, overlapIdx[key])
+			}
+			overlapIdx[key].cases = append(overlapIdx[key].cases, id)
+		}
+		for _, d := range a.Duplicates {
+			if dupIdx[d.Name] == nil {
+				dupIdx[d.Name] = &seen{dup: d}
+				dups = append(dups, dupIdx[d.Name])
+			}
+			dupIdx[d.Name].cases = append(dupIdx[d.Name].cases, id)
+		}
+	}
+	if analyzed == 0 {
 		return nil
 	}
-	skills := make([]skillset.Skill, len(ctx.Skills))
-	for i, k := range ctx.Skills {
-		skills[i] = skillset.Skill{Name: k.Name, Description: k.Description}
+	where := func(cs []string) string {
+		if len(cs) == analyzed {
+			return ""
+		}
+		return " [in case " + strings.Join(cs, ", ") + "]"
 	}
-	a := skillset.Analyze(skills)
 
 	var out []Finding
-	for _, d := range a.Duplicates {
+	for _, d := range dups {
 		out = append(out, Finding{Medium, "skill-duplicate", s.Label, "", fmt.Sprintf(
-			"skill %q is advertised %d times: one copy shadows the others and the model sees both descriptions (flare skills shows where each comes from)", d.Name, d.Count)})
+			"skill %q is advertised %d times%s: one copy shadows the others and the model sees both descriptions (flare skills shows where each comes from)", d.dup.Name, d.dup.Count, where(d.cases))})
 	}
-	if len(a.Overlaps) > 0 {
-		ov := append([]skillset.Overlap(nil), a.Overlaps...)
-		sort.SliceStable(ov, func(i, j int) bool { return involves(ov[i], loaded) && !involves(ov[j], loaded) })
+	if len(overlaps) > 0 {
+		sort.SliceStable(overlaps, func(i, j int) bool {
+			a, b := involves(overlaps[i].overlap, loaded), involves(overlaps[j].overlap, loaded)
+			if a != b {
+				return a
+			}
+			return overlaps[i].overlap.Score > overlaps[j].overlap.Score
+		})
 		sev := Low
-		if involves(ov[0], loaded) {
+		if involves(overlaps[0].overlap, loaded) {
 			sev = Medium
 		}
 		shown := make([]string, 0, maxOverlapsShown)
-		for _, o := range ov[:min(len(ov), maxOverlapsShown)] {
-			shown = append(shown, overlapText(o, loaded))
+		for _, o := range overlaps[:min(len(overlaps), maxOverlapsShown)] {
+			shown = append(shown, overlapText(o.overlap, loaded)+where(o.cases))
 		}
 		out = append(out, Finding{sev, "skill-overlap", s.Label, "", fmt.Sprintf(
-			"%d %s of advertised skills have overlapping descriptions, so the model has to guess between them: %s",
-			len(ov), plural(len(ov), "pair", "pairs"), strings.Join(shown, "; "))})
+			"%d %s of advertised skills %s overlapping descriptions, so the model has to guess between them: %s",
+			len(overlaps), plural(len(overlaps), "pair", "pairs"), plural(len(overlaps), "has", "have"), strings.Join(shown, "; "))})
 	}
-	if n := len(ctx.Skills); n >= manySkills {
+	if most >= manySkills {
 		out = append(out, Finding{Low, "skills-advertised", s.Label, "", fmt.Sprintf(
-			"advertises %d skills (%s of listing) on every request; the ones this experiment never loads still cost tokens and attention", n, size(ctx.SkillBytes))})
+			"advertises %d skills (%s of listing) on every request; the ones this experiment never loads still cost tokens and attention", most, size(mostBytes))})
 	}
 	return out
 }

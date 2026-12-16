@@ -60,7 +60,7 @@ func findings(sums []Summary, samples [][]Sample, cases []string, comps []Compar
 		out = append(out, heavyCases(s, samples[i], cases)...)
 		out = append(out, manyCalls(s, samples[i], cases)...)
 		out = append(out, apiShare(s)...)
-		out = append(out, advertisedSkills(s, samples[i])...)
+		out = append(out, advertisedSkills(s, samples[i], cases)...)
 		out = append(out, skillMix(s, samples[i], cases)...)
 		out = append(out, skillChoice(s, samples[i], cases)...)
 		out = append(out, redundantCalls(s, samples[i], cases)...)
