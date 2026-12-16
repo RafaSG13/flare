@@ -18,6 +18,21 @@ type Metrics struct {
 	Tokens     *Tokens `json:"tokens,omitempty"`
 	Size       Size    `json:"size"`
 	API        *API    `json:"api,omitempty"`
+	// Context is the harness's preamble, from the first API request; nil
+	// without the capture proxy.
+	Context *Context `json:"context,omitempty"`
+}
+
+// Context sizes what the harness sends before the task. Skills keeps the
+// advertised skills so that overlaps between them can be analyzed.
+type Context struct {
+	Tokens       *int64        `json:"tokens,omitempty"` // prompt tokens of the first request
+	SystemBytes  int           `json:"system_bytes"`
+	MessageBytes int           `json:"message_bytes"`
+	Tools        int           `json:"tools"`
+	ToolBytes    int           `json:"tool_bytes"`
+	SkillBytes   int           `json:"skill_bytes"`
+	Skills       []trace.Skill `json:"skills,omitempty"`
 }
 
 // Tools counts tool calls and the ones that failed.
@@ -28,6 +43,12 @@ type Tools struct {
 	ByTool    []ToolStat `json:"by_tool,omitempty"`
 	Skills    []string   `json:"skills,omitempty"` // skills loaded, in first-use order
 	Thinking  int        `json:"thinking_steps"`
+	// Redundant counts calls that repeat an earlier call of the same tool with
+	// the same input: the agent asking for something it already had.
+	Redundant int `json:"redundant_calls"`
+	// Path is the tool names in call order; comparing it across samples of a
+	// case shows whether the agent follows one strategy or hesitates.
+	Path []string `json:"path,omitempty"`
 }
 
 // ToolStat is the per-tool breakdown, ordered by calls (descending) then name.
@@ -93,6 +114,7 @@ func Compute(t trace.Trace) Metrics {
 
 	byTool := map[string]*ToolStat{}
 	seenSkill := map[string]bool{}
+	seenCall := map[string]bool{}
 	for _, s := range t.Steps {
 		switch s.Kind {
 		case trace.StepThinking:
@@ -100,6 +122,12 @@ func Compute(t trace.Trace) Metrics {
 		case trace.StepToolCall:
 			c := s.Tool
 			m.Tools.Calls++
+			m.Tools.Path = append(m.Tools.Path, c.Name)
+			key := c.Name + "\x00" + string(c.Input)
+			if seenCall[key] {
+				m.Tools.Redundant++
+			}
+			seenCall[key] = true
 			st := byTool[c.Name]
 			if st == nil {
 				st = &ToolStat{Name: c.Name}
@@ -135,6 +163,10 @@ func Compute(t trace.Trace) Metrics {
 	m.Size.AnswerChars = utf8.RuneCountInString(t.Output)
 	m.Tokens = tokens(t)
 	m.API = api(t.Requests, &m.Size)
+	if c := t.Context; c != nil {
+		m.Context = &Context{Tokens: c.Tokens, SystemBytes: c.SystemBytes, MessageBytes: c.MessageBytes,
+			Tools: c.Tools, ToolBytes: c.ToolBytes, SkillBytes: c.SkillBytes, Skills: c.Skills}
+	}
 	return m
 }
 

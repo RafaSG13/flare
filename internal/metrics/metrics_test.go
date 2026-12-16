@@ -42,6 +42,10 @@ func TestTools(t *testing.T) {
 	if !reflect.DeepEqual(m.Tools.Skills, []string{"rex"}) {
 		t.Errorf("skills %v, want [rex] once", m.Tools.Skills)
 	}
+	// The second Skill call repeats the first exactly; the two Reads differ.
+	if m.Tools.Redundant != 1 || !reflect.DeepEqual(m.Tools.Path, []string{"Read", "Bash", "Skill", "Read", "Skill"}) {
+		t.Errorf("redundant %d path %v, want 1 and the five calls in order", m.Tools.Redundant, m.Tools.Path)
+	}
 	if m.Size.ToolInput != 7+9+15+7+15 || m.Size.ToolOutput != 3+4+5 || m.Size.AnswerChars != 7 {
 		t.Errorf("size %+v, want input 53, output 12, answer 7 runes", m.Size)
 	}
@@ -119,5 +123,17 @@ func TestSingleRequestPercentiles(t *testing.T) {
 	m := metrics.Compute(trace.Trace{Requests: []trace.Request{{Status: 200, DurationMs: 42, TTFBMs: 7}}})
 	if l := m.API.Latency; l.P50 != 42 || l.P95 != 42 || l.Max != 42 || l.Mean != 42 {
 		t.Errorf("latency %+v, want 42 everywhere", l)
+	}
+}
+
+func TestContext(t *testing.T) {
+	if m := metrics.Compute(trace.Trace{}); m.Context != nil {
+		t.Errorf("context %+v without a captured request, want nil", m.Context)
+	}
+	n := int64(21000)
+	tr := trace.Trace{Context: &trace.Context{Tokens: &n, SystemBytes: 10, Tools: 3, ToolBytes: 30, SkillBytes: 40, Skills: []trace.Skill{{Name: "a"}}}}
+	c := metrics.Compute(tr).Context
+	if c == nil || *c.Tokens != 21000 || c.Tools != 3 || c.SkillBytes != 40 || len(c.Skills) != 1 {
+		t.Errorf("context %+v", c)
 	}
 }

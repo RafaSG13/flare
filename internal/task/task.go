@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/RafaSG13/flare/internal/harness"
+	"github.com/RafaSG13/flare/internal/prompt"
 	"github.com/RafaSG13/flare/internal/proxy"
 	"github.com/RafaSG13/flare/internal/trace"
 )
@@ -97,8 +98,33 @@ func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, 
 	for _, r := range res.Requests {
 		tr.Requests = append(tr.Requests, r.Summary())
 	}
+	tr.Context = context0(res.Requests)
 	res.Trace = tr
 	return res, nil
+}
+
+// context0 reads the harness's preamble from the first request that defines
+// tools (harnesses may send side requests without them, such as title
+// generation), else from the first Messages request.
+func context0(recs []proxy.Record) *trace.Context {
+	var first *trace.Context
+	for _, r := range recs {
+		c, ok := prompt.Parse(r.RequestBody)
+		if !ok {
+			continue
+		}
+		if r.Usage != nil {
+			n := r.Usage.InputTokens + r.Usage.CacheReadTokens + r.Usage.CacheWriteTokens
+			c.Tokens = &n
+		}
+		if c.Tools > 0 {
+			return &c
+		}
+		if first == nil {
+			first = &c
+		}
+	}
+	return first
 }
 
 // prepare materializes cmd.Files in a private directory and substitutes
