@@ -38,10 +38,11 @@ type claudeEvent struct {
 	Type            string  `json:"type"`
 	Subtype         string  `json:"subtype"`
 	ParentToolUseID *string `json:"parent_tool_use_id"`
-	Message         struct {
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
-	Usage *struct {
+	// Message is an object on assistant and user events but a plain string on
+	// some system events (for example permission_denied), so it is decoded
+	// only for the events that need it.
+	Message json.RawMessage `json:"message"`
+	Usage   *struct {
 		InputTokens              int64 `json:"input_tokens"`
 		OutputTokens             int64 `json:"output_tokens"`
 		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
@@ -84,8 +85,11 @@ func (claudeCode) Parse(r io.Reader) (trace.Trace, error) {
 
 		switch ev.Type {
 		case "assistant", "user":
+			var msg struct {
+				Content json.RawMessage `json:"content"`
+			}
 			var blocks []claudeBlock
-			if json.Unmarshal(ev.Message.Content, &blocks) != nil {
+			if json.Unmarshal(ev.Message, &msg) != nil || json.Unmarshal(msg.Content, &blocks) != nil {
 				continue // plain-string content: a prompt echo, not a step
 			}
 			for _, b := range blocks {
