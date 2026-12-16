@@ -1,0 +1,93 @@
+package trace
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// SchemaV1 identifies version 1 of the normalized trace format.
+const SchemaV1 = "flare.trace/v1"
+
+// Trace is the normalized record of one agent run on one case.
+type Trace struct {
+	Schema  string `json:"schema"`
+	CaseID  string `json:"case_id,omitempty"`
+	Harness string `json:"harness,omitempty"` // "claude-code", "omp", "pi"; informational
+	Output  string `json:"output"`            // final answer text of the agent
+	Steps   []Step `json:"steps"`             // in execution order
+}
+
+// StepKind discriminates the payload of a Step.
+type StepKind string
+
+// Step kinds.
+const (
+	StepText     StepKind = "text"
+	StepThinking StepKind = "thinking"
+	StepToolCall StepKind = "tool_call"
+)
+
+// Step is one event of the agent run.
+type Step struct {
+	Kind StepKind  `json:"kind"`
+	Text string    `json:"text,omitempty"` // text and thinking steps
+	Tool *ToolCall `json:"tool,omitempty"` // tool_call steps only
+}
+
+// ToolCall is one tool invocation and its result.
+type ToolCall struct {
+	ID      string          `json:"id,omitempty"`
+	Name    string          `json:"name"`
+	Input   json.RawMessage `json:"input,omitempty"`
+	Output  string          `json:"output,omitempty"`
+	IsError bool            `json:"is_error,omitempty"`
+	Skill   string          `json:"skill,omitempty"` // skill loaded by this call, set by adapters
+}
+
+// Load decodes and validates one trace. On error it returns the zero Trace.
+func Load(r io.Reader) (Trace, error) {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	var t Trace
+	if err := dec.Decode(&t); err != nil {
+		return Trace{}, fmt.Errorf("trace: %w", err)
+	}
+	if t.Schema != SchemaV1 {
+		return Trace{}, fmt.Errorf("trace: unsupported schema %q, want %q", t.Schema, SchemaV1)
+	}
+	for i, s := range t.Steps {
+		if err := s.validate(); err != nil {
+			return Trace{}, fmt.Errorf("trace: steps[%d]: %w", i, err)
+		}
+	}
+	return t, nil
+}
+
+func (s Step) validate() error {
+	switch s.Kind {
+	case StepToolCall:
+		if s.Tool == nil || s.Tool.Name == "" {
+			return errors.New("tool_call without tool name")
+		}
+	case StepText, StepThinking:
+		if s.Tool != nil {
+			return fmt.Errorf("%s step must not have tool", s.Kind)
+		}
+	default:
+		return fmt.Errorf("unknown kind %q", s.Kind)
+	}
+	return nil
+}
+
+// ToolCalls returns the tool calls of t in execution order.
+func (t Trace) ToolCalls() []ToolCall {
+	var calls []ToolCall
+	for _, s := range t.Steps {
+		if s.Kind == StepToolCall && s.Tool != nil {
+			calls = append(calls, *s.Tool)
+		}
+	}
+	return calls
+}

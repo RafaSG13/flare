@@ -1,0 +1,19 @@
+{
+  "schema": "flare.trace/v1",
+  "case_id": "go-version",
+  "harness": "claude-code",
+  "output": "1.27.4",
+  "steps": [
+    { "kind": "thinking", "text": "I should read go.mod." },
+    {
+      "kind": "tool_call",
+      "tool": {
+        "id": "toolu_1",
+        "name": "Read",
+        "input": { "file_path": "/repo/go.mod" },
+        "output": "module github.com/RafaSG13/flare\ngo 1.27.4"
+      }
+    },
+    { "kind": "text", "text": "1.27.4" }
+  ]
+}
