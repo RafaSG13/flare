@@ -158,6 +158,11 @@ func TestRunCapturesRequestsThroughProxy(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		resp.Body.Close()
+		resp, err = http.Post(base+"/v1/messages", "application/json", strings.NewReader(`{"system":"<skills>\n- a: one\n</skills>","tools":[{"name":"read"}],"messages":[{"role":"user","content":"p"}]}`))
+		if err != nil {
+			return err
+		}
 		defer resp.Body.Close()
 		_, err = io.Copy(out, resp.Body)
 		return err
@@ -169,8 +174,11 @@ func TestRunCapturesRequestsThroughProxy(t *testing.T) {
 	if res.Trace.Output != `{"answer":42}` {
 		t.Errorf("output %q, want the proxied response", res.Trace.Output)
 	}
-	if len(res.Trace.Requests) != 1 || len(res.Requests) != 1 {
-		t.Fatalf("got %d trace requests and %d records, want 1 each", len(res.Trace.Requests), len(res.Requests))
+	if len(res.Trace.Requests) != 2 || len(res.Requests) != 2 {
+		t.Fatalf("got %d trace requests and %d records, want 2 each", len(res.Trace.Requests), len(res.Requests))
+	}
+	if c := res.Trace.Context; c == nil || c.Tools != 1 || len(c.Skills) != 1 || c.Skills[0].Name != "a" {
+		t.Errorf("context %+v, want the request with tools (1 tool, skill a), not the first request", c)
 	}
 	r := res.Trace.Requests[0]
 	if r.Method != "POST" || r.Path != "/v1/messages" || r.Status != 200 || r.RequestBytes != 7 || r.ResponseBytes != 13 || r.DurationMs < 25 {

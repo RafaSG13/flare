@@ -1,0 +1,166 @@
+{
+ "model": "claude-haiku-5-5",
+ "messages": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Preamble text (removed from the fixture)."
+    },
+    {
+     "type": "text",
+     "text": "Give me a greeting. Use the skill you have available for greetings and answer with the greeting only.",
+     "cache_control": {
+      "type": "ephemeral",
+      "ttl": "1h"
+     }
+    }
+   ]
+  }
+ ],
+ "system": [
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture)."
+  },
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture)."
+  },
+  {
+   "type": "text",
+   "text": "System prompt (shortened).\n# Skills & Rules\n<skills>\n- greeter: Use when the user asks for a greeting or a welcome message. Says exactly how to greet.\n- welcomer: Use when the user asks for a welcome message or a greeting for a new teammate.\n- pdf-tools: Extract text and tables from PDF files, merge or split PDFs.\n- go-tests: Write and run table-driven Go tests with the standard testing package.\n</skills>\nMore rules."
+  },
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture)."
+  },
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture)."
+  },
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture).",
+   "cache_control": {
+    "type": "ephemeral",
+    "ttl": "1h"
+   }
+  },
+  {
+   "type": "text",
+   "text": "Preamble text (removed from the fixture)."
+  }
+ ],
+ "tools": [
+  {
+   "name": "_read",
+   "description": "Use `read` for static web; browser only if needed.\n\nPut line ranges in `path`, never a separate range/offset/limit parameter:\n- `{\"path\":\"notes.txt:450-455\"}` reads lines 450-455; `{\"path\":\"notes.txt:-5\"}` reads the last 5.\n- Include the selector on every ranged call; repeating a bare path does not advance through the file.\n\nPath suffixes:\n- :50 line 50; :50- from line 50 on; :50-200 inclusive; :50+150 counts lines; :-60 last 60.\n- Commas join ranges (:5-16,960-973) or individual lines (:19,59).\n- A single non-raw range also shows 1 line before and 3 after (:50-80 shows 49-83).\n- Non-raw reads (comma lists too) may add the open/close line of a cut block; only :raw stays exact.\n- :raw verbatim (skips the display-width limit); combine :2-4:raw or :raw:2-4 for exactly those lines.\n\nSources:\n- Bare code: declarations only; re-read ONLY footer-named omissions, NEVER guess `..`/`\u2026`.\n- Directory: complete root; child listings cap at 12 (`\u2026 N more`), read child; page via :N-M/:-N.\n- URLs: reader text/markdown, :raw original HTML; bare host:port needs trailing slash.\n- PDF/DOCX/PPTX/XLSX/EPUB: extracted text; notebooks: editable cells; images: decoded inline.\n- Also, with selectors in help://read/sources (read it before first use):\n  - SQLite, archives (ZIP, TAR, 7z, RAR and more), JSON/JSONL by jq filter, executable metadata, video, SVG as image, merge conflicts.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Local path, internal URI, or URL; selectors inline."
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "_bash",
+   "description": "Persistent bash 5.3.\nEach call starts in the session cwd with `set -e` off; `pty` = interactive.\nInternal URIs work as paths for builtins/coreutils, redirects, globs.\nIn-process builtins, ahead of PATH: ast-grep, awk, b2sum, base32, base64, basename, cat, chmod, cksum, cmp, column, combine, comm, cp, cut, date, dd, df, diff, direnv, dirname, du, entr, env, errno, fd, file, find, flock, fold, fswatch, grep, head, hostname, id, ifne, isutf8, jq, ln, ls, lsof, md5, md5sum, mkdir, mktemp, mv, nl, nohup, nproc, od, open, paste, perl, pgrep, pidwait, pkill, printenv, ps, readlink, realpath, rg, rm, rmdir, rsync, say, sd, sed, seq, setsid, sg, sha1sum, sha224sum, sha256sum, sha384sum, sha512sum, shasum, sleep, sort, sponge, stat, strings, tac, tail, tar, tee, time, timeout, top, touch, tr, truncate, ts, uname, uniq, uptime, urlmap, watchexec, wc, which, whoami, xargs, xdg-open, yes.\nRun finite commands directly (default deadline 300s). Need the foreground back immediately? Use `cmd &`. Each surviving shell job gets a `proc://` ID; `nohup`/`disown` do not hide it.\nAn omitted `timeout` limits the foreground command, not the children it leaves. Supply a positive `timeout` for a finite background job; `0` removes the deadline unless `tools.maxTimeout` caps it.\n`notify` reports matching output lines once backgrounded; it does not background a call. Match only lines you'd act on: too many matches switch it off.\nDon't trunc output by habit, result will be summarized and saved as an artifact.\nLong-lived services:\n- Use `name` for a supervised server, `ready` to await startup. No command `timeout`; pty defaults true.\n- ready needs log regex or port (both if given); host defaults localhost, ready.timeout 30s.\n- `notify` (regex) sends each matching output line as a follow-up while the service runs.\nMCP servers (ephemeral, this session):\n- `o2ctl mcp mount <name> -- <cmd> [args]` (stdio; `--cwd`, `--env K=V`) or `--url <url> [--header 'K: V'] [--token T]`; `--replace` swaps a mount. Its tools are announced once mounted. An OAuth server opens its login page for the user; the call waits for the login.\n- `o2ctl mcp mount <name>` connects a configured but disabled server; `o2ctl mcp unmount|status|reconnect <name>`, `o2ctl mcp list`.\nNon-`pty` commands still running after 60s (or 1s before the deadline, if sooner) return a job ID unless the job cap is full.\nNeed a job's outcome? Use `wait`, not `sleep; tail` or `while pgrep`. A build lock? Run the build; let it wait on the lock.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "timeout": {
+      "type": "number",
+      "description": "timeout in seconds; 0 disables the command deadline unless tools.maxTimeout caps it; nonzero values are clamped to 1-3600"
+     },
+     "pty": {
+      "type": "boolean"
+     },
+     "notify": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "starts a long-lived supervised service under this name; omit for finite commands. 1-48 of [A-Za-z0-9._-]\n\n{pattern: \"^(?:\\\\s*|[A-Za-z0-9][A-Za-z0-9._-]{0,47})$\"}"
+     },
+     "ready": {
+      "type": "object",
+      "properties": {
+       "log": {
+        "type": "string",
+        "description": "regex an output line matches once the service is ready"
+       },
+       "port": {
+        "type": "number",
+        "description": "TCP port the service accepts connections on once ready"
+       },
+       "host": {
+        "type": "string",
+        "description": "host for the port probe; default localhost (127.0.0.1 and ::1)"
+       },
+       "timeout": {
+        "type": "number",
+        "description": "seconds to wait for readiness; default 30"
+       }
+      },
+      "description": "service readiness; needs log or port",
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "_edit",
+   "description": "Start with `@@:open path`. Put one or more operations under it; repeat the file header to edit another file in the same call. Use text from a read or the user's quote. Every hunk matches the original file, not the result of earlier hunks. Keep hunks disjoint; combine overlapping changes in one hunk or send separate calls.\n\n`@@:find` takes literal old lines, then `@@:rep` takes literal new lines. Keep indentation; include distinctive surrounding lines on both sides when needed. `@@:rep` edits one unambiguous match; `@@:repn` edits every match, matching whole words for a bare identifier. A replacement header with no body rows deletes; a blank body row replaces with a blank line.\n\n```text\n@@:open queue.ts\n@@:find\nfunction drain() {\n  flush(1);\n@@:rep\nfunction drain() {\n  flush(2);\n@@:find\nretrunValue\n@@:repn\nreturnValue\n```\n\nA literal `\u2026` row on the old side captures omitted text; put `\u2026` on the new side to reuse it. For insertion beside a unique anchor, follow its `@@:find` body with `@@:before` or `@@:after` and raw new lines.\n\nHeaders start at column zero. For a literal source row equal to a header (including `@@:open path`), prefix it with `\\` in the Find or action body. If that row already has leading backslashes, add one more. Other source rows are unchanged.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "input": {
+      "type": "string",
+      "description": "Under `@@:open path`, put literal old lines under `@@:find`, then literal new lines under `@@:rep` (one match) or `@@:repn` (all matches; whole words for a bare identifier). No diff prefixes. No new rows deletes; one blank row replaces with a blank line. To insert beside the Find text, use `@@:before` or `@@:after` instead."
+     }
+    },
+    "required": [
+     "input"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ ],
+ "max_tokens": 128000,
+ "thinking": {
+  "type": "adaptive",
+  "display": "summarized",
+  "block_binding": {
+   "prefix_mismatch_behavior": "drop_block"
+  }
+ },
+ "context_management": {
+  "edits": [
+   {
+    "type": "clear_thinking_20251015",
+    "keep": "all"
+   }
+  ]
+ },
+ "output_config": {
+  "effort": "low"
+ },
+ "stream": true
+}

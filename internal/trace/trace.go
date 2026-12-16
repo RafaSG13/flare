@@ -25,6 +25,31 @@ type Trace struct {
 	// Requests are the model API requests the harness made, in start order.
 	// Present only when the run went through the capture proxy.
 	Requests []Request `json:"requests,omitempty"`
+	// Context is what the harness put in front of the model before the task:
+	// read from the first captured API request. Nil without the proxy.
+	Context *Context `json:"context,omitempty"`
+}
+
+// Context describes the harness's preamble: the system prompt, the initial
+// messages (instructions, reminders and the prompt itself), the tool
+// definitions and the skills the harness advertises to the model. Everything
+// in it is paid for on every request and competes for the model's attention.
+type Context struct {
+	SystemBytes  int     `json:"system_bytes"`     // text of the system prompt
+	MessageBytes int     `json:"message_bytes"`    // text of the initial messages
+	Tools        int     `json:"tools"`            // tool definitions
+	ToolBytes    int     `json:"tool_bytes"`       // JSON of the tool definitions
+	Skills       []Skill `json:"skills,omitempty"` // skills advertised, in listing order; a name may repeat
+	SkillBytes   int     `json:"skill_bytes"`      // text of the skill listing
+	// Tokens is the prompt size of that first request (input plus cache read
+	// and write), when the proxy could read its usage.
+	Tokens *int64 `json:"tokens,omitempty"`
+}
+
+// Skill is one skill as advertised to the model.
+type Skill struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
 }
 
 // Usage counts tokens. Input excludes cached tokens, which are counted

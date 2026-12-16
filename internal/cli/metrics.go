@@ -78,6 +78,9 @@ func renderMetrics(w io.Writer, name string, m metrics.Metrics) {
 		}
 		line += fmt.Sprintf(" (%.0f%% failed): %s", t.ErrorRate*100, strings.Join(parts, ", "))
 	}
+	if t.Redundant > 0 {
+		line += fmt.Sprintf("; %d repeated an earlier call exactly", t.Redundant)
+	}
 	fmt.Fprintf(w, "  tools    %s\n", line)
 	if len(t.Skills) > 0 {
 		fmt.Fprintf(w, "  skills   %s\n", strings.Join(t.Skills, ", "))
@@ -100,6 +103,15 @@ func renderMetrics(w io.Writer, name string, m metrics.Metrics) {
 		fmt.Fprintln(w, "  api      not captured")
 	}
 
+	if c := m.Context; c != nil {
+		tok := "unknown"
+		if c.Tokens != nil {
+			tok = fmtCount(*c.Tokens)
+		}
+		fmt.Fprintf(w, "  context  %s tokens before the task: system %s, messages %s, %d tools (%s), %d skills advertised (%s)\n",
+			tok, fmtBytes(int64(c.SystemBytes)), fmtBytes(int64(c.MessageBytes)), c.Tools, fmtBytes(int64(c.ToolBytes)), len(c.Skills), fmtBytes(int64(c.SkillBytes)))
+	}
+
 	s := m.Size
 	size := fmt.Sprintf("tools in %s / out %s, answer %d chars", fmtBytes(int64(s.ToolInput)), fmtBytes(int64(s.ToolOutput)), s.AnswerChars)
 	if m.API != nil {
@@ -116,6 +128,9 @@ func metricsLine(m metrics.Metrics) string {
 	}
 	if m.API != nil {
 		parts = append(parts, fmt.Sprintf("API p95 %s", fmtMs(m.API.Latency.P95)))
+	}
+	if c := m.Context; c != nil && c.Tokens != nil {
+		parts = append(parts, fmt.Sprintf("context %s (%d skills)", fmtCount(*c.Tokens), len(c.Skills)))
 	}
 	return strings.Join(parts, " · ")
 }
