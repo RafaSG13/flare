@@ -5,5 +5,5 @@
 // This is the only package that starts processes. Process execution is behind
 // the Exec function so tests can substitute it.
 //
-// Dependencies: harness and trace.
+// Dependencies: harness, proxy and trace.
 package task
