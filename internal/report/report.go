@@ -8,6 +8,7 @@ import (
 
 	"github.com/RafaSG13/flare/internal/metrics"
 	"github.com/RafaSG13/flare/internal/runlog"
+	"github.com/RafaSG13/flare/internal/stats"
 )
 
 // Sample is one finished or failed run of one case. Metrics is nil when the
@@ -29,8 +30,11 @@ type Report struct {
 	Cases      []string  `json:"cases"`   // compared cases, in first-seen order
 	Configs    []Summary `json:"configs"` // ranked, best first
 	Matrix     []CaseRow `json:"matrix"`
-	Findings   []Finding `json:"findings"`
-	Warnings   []string  `json:"warnings,omitempty"`
+	// Comparisons sets every configuration against the leader (Configs[0]):
+	// is the gap in score real or noise?
+	Comparisons []Comparison `json:"comparisons,omitempty"`
+	Findings    []Finding    `json:"findings"`
+	Warnings    []string     `json:"warnings,omitempty"`
 }
 
 // Summary aggregates one configuration over the compared cases. Means are over
@@ -46,7 +50,9 @@ type Summary struct {
 	Passed        int      `json:"passed"`
 	Failed        int      `json:"failed"`
 	Errors        int      `json:"errors"`
-	Score         float64  `json:"score"`     // mean over cases of the mean sample score, in [0, 1]; errors score 0
+	Score         float64  `json:"score"`              // mean over cases of the mean sample score, in [0, 1]; errors score 0
+	ScoreLo       *float64 `json:"score_lo,omitempty"` // 95% interval of Score; nil with fewer than 2 samples in some case
+	ScoreHi       *float64 `json:"score_hi,omitempty"`
 	PassRate      float64  `json:"pass_rate"` // Passed / Samples; errors count as not passed
 	ToolCalls     float64  `json:"tool_calls_mean"`
 	ToolErrorRate float64  `json:"tool_error_rate"` // failed calls / all calls
@@ -62,6 +68,19 @@ type Summary struct {
 type CaseRow struct {
 	Case  string `json:"case"`
 	Cells []Cell `json:"cells"`
+}
+
+// Comparison is the score of the leader minus the score of another
+// configuration, with its 95% interval over the same cases.
+type Comparison struct {
+	Leader      string        `json:"leader"`
+	Other       string        `json:"other"`
+	Diff        *float64      `json:"diff,omitempty"` // nil when some case has fewer than 2 samples
+	Lo          *float64      `json:"lo,omitempty"`
+	Hi          *float64      `json:"hi,omitempty"`
+	Verdict     stats.Verdict `json:"verdict"`
+	MoreSamples int           `json:"more_samples,omitempty"` // per case, to resolve an inconclusive difference
+	PerCase     int           `json:"per_case"`               // samples per case in the thinner of the two runs
 }
 
 // Cell is one configuration's samples of one case.
@@ -155,7 +174,18 @@ func Build(cfgs []Config) (Report, error) {
 		r.Matrix = append(r.Matrix, row)
 	}
 
-	r.Findings = findings(r.Configs, rankedSamples, cases)
+	groups := make([]stats.Groups, len(rankedSamples))
+	for i, ss := range rankedSamples {
+		groups[i] = scoreGroups(ss, cases)
+		if e, err := stats.MeanCI(groups[i]); err == nil {
+			r.Configs[i].ScoreLo, r.Configs[i].ScoreHi = &e.Lo, &e.Hi
+		}
+	}
+	for i := 1; i < len(groups); i++ {
+		r.Comparisons = append(r.Comparisons, compare(r.Configs[0].Label, r.Configs[i].Label, groups[0], groups[i]))
+	}
+
+	r.Findings = findings(r.Configs, rankedSamples, cases, r.Comparisons)
 	return r, nil
 }
 
@@ -324,3 +354,32 @@ func cmpPtr(a, b *float64) int {
 
 // sameScore reports whether two scores are equal up to rounding.
 func sameScore(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+// scoreGroups lists the sample scores of ss for each of cases, in that order.
+func scoreGroups(ss []Sample, cases []string) stats.Groups {
+	idx := make(map[string]int, len(cases))
+	for i, c := range cases {
+		idx[c] = i
+	}
+	g := make(stats.Groups, len(cases))
+	for _, s := range ss {
+		i := idx[s.Case.ID]
+		g[i] = append(g[i], s.Case.Score())
+	}
+	return g
+}
+
+// compare judges leader against other. With fewer than stats.MinPerCase
+// samples in some case there is no interval, and the verdict asks for more.
+func compare(leader, other string, a, b stats.Groups) Comparison {
+	c := Comparison{Leader: leader, Other: other, Verdict: stats.Inconclusive, PerCase: min(a.MinSamples(), b.MinSamples())}
+	d, err := stats.DiffCI(a, b)
+	if err != nil {
+		c.MoreSamples = max(stats.MinPerCase-c.PerCase, 1)
+		return c
+	}
+	c.Diff, c.Lo, c.Hi = &d.Value, &d.Lo, &d.Hi
+	c.Verdict = stats.Judge(d, stats.DefaultMargin)
+	c.MoreSamples = stats.MoreSamples(d, stats.DefaultMargin, c.PerCase)
+	return c
+}

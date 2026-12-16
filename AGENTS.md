@@ -3,7 +3,7 @@
 ## Project Overview
 Flare is a Go CLI that evaluates and optimizes coding-agent harnesses (Claude Code, omp, pi). Pipeline: **Experiment** (cases + evaluators) → **Task** (run a harness with model/effort/temperature) → **Traces** (tool calls, thinking, skills, latencies) → **Metrics** → **Report**. It is built by iterations; see `ROADMAP.md`.
 
-**Status: iteration 5 (report).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/metrics`, `internal/runlog`, `internal/report`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: metrics, report. Do not assume they exist.
+**Status: iteration 6 (scores and sampling).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/metrics`, `internal/runlog`, `internal/report`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`)., `internal/stats`, `internal/sampling`.
 
 ## Architecture & Data Flow
 Strict dependency direction, never reversed:
@@ -13,7 +13,7 @@ cmd/flare -> cli -> task -> harness -> trace
                         \-> proxy -> trace
                  \-> experiment -> evaluator -> trace
 ```
-`metrics` imports only `trace`; `runlog` imports `evaluator`; `report` imports `runlog` and `metrics`. `cli` also imports `harness`, `metrics`, `proxy` and `trace` directly.
+`metrics` imports only `trace`; `runlog` imports `evaluator`; `stats` imports nothing from the project; `sampling` imports `stats`; `report` imports `runlog`, `metrics` and `stats`. `cli` also imports `harness`, `metrics`, `proxy`, `sampling`, `stats` and `trace` directly.
 
 - `trace` imports nothing from the project; `evaluator` and `harness` import only `trace`; `experiment` imports `evaluator` and `trace`; `proxy` imports `trace`; `task` imports `harness`, `proxy` and `trace`.
 - `trace`, `evaluator`, `experiment` and `harness` are pure: no file I/O, no processes, only `io.Reader`. `proxy` only opens a local listener and dials the upstream. `task` is the only package that starts processes and copies directories (process start sits behind `task.Exec`). File access for experiments and traces lives in `cli`.
@@ -33,8 +33,9 @@ Flow: experiment JSON → `experiment.Load` → `task.Run` (copy workdir, run `h
 - Latency stats (mean, p50, p95 nearest-rank, max) use `Request.DurationMs` / `TTFBMs`; failed requests are transport errors and status >= 400.
 
 ## Run manifest and report
-`flare run` writes `run.json` (`flare.run/v1`, package `runlog`) into its output directory: configuration (`label`, harness, model, effort, args), `samples` per case, and per sample the status (`pass`/`fail`/`error`), evaluator results and relative file names. With `-n > 1` files are named `<case>.<k>.*`.
-`report.Build([]report.Config)` is pure: it requires one experiment, compares only the cases every run has, ranks by (pass rate, fewer errors, fewer tokens, less time) with errors counting as not passed, and derives `Finding`s with fixed thresholds (constants in `internal/report/findings.go`, each message quotes its evidence). `cli` loads the directories (manifest + traces -> metrics) and picks the format. Add a finding by adding a function in `findings.go` and calling it from `findings()`.
+`flare run` writes `run.json` (`flare.run/v1`, package `runlog`) into its output directory: configuration (`label`, harness, model, effort, args), `samples` (highest sample number), and per sample the status (`pass`/`fail`/`error`), evaluator results and relative file names. With `-n > 1` files are named `<case>.<k>.*`.
+Scores: `evaluator.Score(results)` is the weighted fraction of passing evaluators, 0 if a required one failed (`Result.Weight` 0 counts as 1 for old manifests); `runlog.Case.Score()` is 0 for errored samples. `stats` gives bootstrap intervals (fixed seed, resampling inside each case, cases fixed) and `Judge` verdicts with `DefaultMargin` 0.03; it needs 2 samples per case. `sampling.Next` is the greedy Neyman allocation and `sampling.Stop` the early-stop rule used by `flare run -budget`. `flare run -more` continues a run (same configuration required, refuses otherwise); `Manifest.Samples` is the highest sample number of any case and cases may have different counts.
+`report.Build([]report.Config)` is pure: it requires one experiment, compares only the cases every run has, ranks by (score, pass rate, fewer errors, fewer tokens, less time) with errored samples scoring 0, compares each configuration with the leader (`Comparisons`), and derives `Finding`s with fixed thresholds (constants in `internal/report/findings.go`, each message quotes its evidence). `cli` loads the directories (manifest + traces -> metrics) and picks the format. Add a finding by adding a function in `findings.go` and calling it from `findings()`.
 
 ## Harness adapters
 `harness.Harness` = `Name`, `Command(cfg, prompt)`, `Parse(io.Reader)`. Registry in `internal/harness/harness.go`.
@@ -48,7 +49,7 @@ Flow: experiment JSON → `experiment.Load` → `task.Run` (copy workdir, run `h
 - `flare.trace/v1`: `{schema, case_id?, harness?, output, steps[]{kind: text|thinking|tool_call, text?, tool?{id?, name, input?, output?, is_error?, skill?}}}`. `ToolCall.Skill` is set by harness adapters so evaluators do not depend on the harness. Tool names are native to each harness (`Read` in Claude Code, `read` in omp/pi), not normalized. Future usage/latency data are new fields inside v1.
 
 ## Evaluator types
-Common fields: `type`, `name` (optional; defaults to the type). Unknown fields are errors.
+Common fields: `type`, `name` (optional; defaults to the type), `weight` (> 0, default 1) and `required` (a failure sets the sample score to 0). Unknown fields are errors.
 - Output: `exact`, `contains`, `not_contains` (`value`, `ignore_case`), `regex` (`pattern`), `yes_no` (`expected`: `yes`|`no`).
 - Trace: `tool_called` (`tool`, `input_contains?`, `min` default 1, `max?`), `tool_not_called`, `tool_sequence` (`tools`, ordered subsequence), `skill_used` (`skill`), `max_tool_calls` (`max`), `no_tool_errors`.
 

@@ -441,3 +441,166 @@ func TestReportErrors(t *testing.T) {
 		t.Errorf("exit %d stderr %q", code, stderr.String())
 	}
 }
+
+// twoCaseExperiment has a case "clean" and a case "noisy" whose prompts start
+// with their ids, both requiring the answer 1.27.4.
+func twoCaseExperiment(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "exp.json")
+	ev := `[{"type":"contains","value":"1.27.4","required":true}]`
+	writeFile(t, path, `{"schema":"flare.experiment/v1","name":"e","cases":[
+		{"id":"clean","prompt":"clean question","evaluators":`+ev+`},
+		{"id":"noisy","prompt":"noisy question","evaluators":`+ev+`}]}`)
+	return path
+}
+
+// noisyHarness answers 1.27.4 to "clean" every time and to "noisy" every other
+// time.
+func noisyHarness(t *testing.T) string {
+	t.Helper()
+	counter := filepath.Join(t.TempDir(), "count")
+	body := `for p; do :; done
+case "$p" in
+noisy*)
+  n=$(cat ` + counter + ` 2>/dev/null || echo 0); n=$((n+1)); echo $n > ` + counter + `
+  if [ $((n % 2)) = 0 ]; then sed 's/1\.27\.4/9.9.9/g' ` + ompRead + `; else cat ` + ompRead + `; fi;;
+*) cat ` + ompRead + `;;
+esac`
+	bin, _, _ := fakeHarness(t, body)
+	return bin
+}
+
+func loadRunDir(t *testing.T, dir string) runlog.Manifest {
+	t.Helper()
+	f, err := os.Open(filepath.Join(dir, "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	m, err := runlog.Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func countByCase(m runlog.Manifest) map[string]int {
+	n := map[string]int{}
+	for _, c := range m.Cases {
+		n[c.ID]++
+	}
+	return n
+}
+
+func TestRunMoreAddsSamples(t *testing.T) {
+	bin := noisyHarness(t)
+	exp := twoCaseExperiment(t)
+	out := t.TempDir()
+	run := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := cli.Run(append([]string{"run", "-harness", "omp", "-bin", bin, "-out", out}, append(args, exp)...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	run("-n", "2")
+	if code, _, stderr := run("-n", "2"); code != cli.ExitError || !strings.Contains(stderr, "already holds a run") {
+		t.Errorf("rerun into the same -out: exit %d stderr %q, want a refusal that points to -more", code, stderr)
+	}
+	if code, _, stderr := run("-more", "-model", "other"); code != cli.ExitError || !strings.Contains(stderr, "model was , now other") {
+		t.Errorf("-more with another model: exit %d stderr %q, want a configuration mismatch", code, stderr)
+	}
+
+	run("-more", "-n", "2")
+	m := loadRunDir(t, out)
+	if n := countByCase(m); n["clean"] != 4 || n["noisy"] != 4 || m.Samples != 4 {
+		t.Fatalf("after -more: %v samples %d, want 4 per case", n, m.Samples)
+	}
+	seen := map[string]bool{}
+	for _, c := range m.Cases {
+		key := c.ID + "#" + string(rune('0'+c.Sample))
+		if seen[key] {
+			t.Errorf("sample %s recorded twice", key)
+		}
+		seen[key] = true
+		if _, err := os.Stat(filepath.Join(out, c.Trace)); err != nil {
+			t.Errorf("trace of %s: %v", key, err)
+		}
+	}
+}
+
+func TestRunAdaptiveSpendsBudgetOnNoisyCases(t *testing.T) {
+	bin := noisyHarness(t)
+	exp := twoCaseExperiment(t)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-budget", "12", exp}, &stdout, &stderr)
+	if code != cli.ExitFail {
+		t.Fatalf("exit %d, stderr %q, want ExitFail (the noisy case fails half the time)", code, stderr.String())
+	}
+	n := countByCase(loadRunDir(t, out))
+	if n["clean"]+n["noisy"] != 12 {
+		t.Errorf("samples %v, want the whole budget of 12 spent", n)
+	}
+	if n["clean"] < 2 || n["noisy"] <= n["clean"] {
+		t.Errorf("samples %v, want at least the pilot on clean and more on noisy", n)
+	}
+	if !strings.Contains(stdout.String(), "sampling: stopped after 12 samples (budget spent)") {
+		t.Errorf("stdout:\n%s", stdout.String())
+	}
+}
+
+func TestRunAdaptiveStopsWhenTheIntervalIsNarrowEnough(t *testing.T) {
+	bin := noisyHarness(t)
+	exp := twoCaseExperiment(t)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-budget", "40", "-target-ci", "0.3", exp}, &stdout, &stderr)
+	n := countByCase(loadRunDir(t, out))
+	if n["clean"]+n["noisy"] != 4 {
+		t.Errorf("samples %v, want only the pilot (4): the interval is already within ±0.3", n)
+	}
+	if !strings.Contains(stdout.String(), "sampling: stopped after 4 samples (score interval is ±") {
+		t.Errorf("stdout:\n%s", stdout.String())
+	}
+}
+
+func TestRunAdaptiveUsageErrors(t *testing.T) {
+	exp := twoCaseExperiment(t)
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"n with budget", []string{"-budget", "10", "-n", "3"}, "alternatives"},
+		{"pilot without budget", []string{"-pilot", "3"}, "need -budget"},
+		{"vs without budget", []string{"-vs", "x"}, "need -budget"},
+		{"budget below pilot", []string{"-budget", "3"}, "cannot cover the pilot"},
+		{"vs of another experiment", []string{"-budget", "10", "-vs", t.TempDir()}, "run.json"},
+	}
+	for _, tt := range tests {
+		var stdout, stderr bytes.Buffer
+		code := cli.Run(append([]string{"run", "-harness", "omp", "-out", t.TempDir()}, append(tt.args, exp)...), &stdout, &stderr)
+		if code != cli.ExitError || !strings.Contains(stderr.String(), tt.want) {
+			t.Errorf("%s: exit %d stderr %q, want ExitError mentioning %q", tt.name, code, stderr.String(), tt.want)
+		}
+	}
+}
+
+func TestRunAdaptiveStopsWhenTheReferenceIsSettled(t *testing.T) {
+	exp := twoCaseExperiment(t)
+	wrong, _, _ := fakeHarness(t, "sed 's/1\\.27\\.4/9.9.9/g' "+ompRead)
+	ref := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	cli.Run([]string{"run", "-harness", "omp", "-bin", wrong, "-out", ref, "-n", "2", "-label", "wrong", exp}, &stdout, &stderr)
+
+	out := t.TempDir()
+	stdout.Reset()
+	cli.Run([]string{"run", "-harness", "omp", "-bin", noisyHarness(t), "-out", out, "-budget", "40", "-vs", ref, exp}, &stdout, &stderr)
+	n := countByCase(loadRunDir(t, out))
+	if n["clean"]+n["noisy"] != 4 {
+		t.Errorf("samples %v, want only the pilot (4): the gap to an all-wrong reference is already clear", n)
+	}
+	if !strings.Contains(stdout.String(), "reference 1 is settled") {
+		t.Errorf("stdout:\n%s", stdout.String())
+	}
+}

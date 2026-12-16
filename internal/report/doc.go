@@ -6,5 +6,5 @@
 // It is pure: it consumes manifests and metrics already loaded by the caller
 // and writes to an io.Writer.
 //
-// Dependencies: runlog and metrics.
+// Dependencies: runlog, metrics and stats.
 package report

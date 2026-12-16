@@ -6,6 +6,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/RafaSG13/flare/internal/stats"
 )
 
 // WriteText renders r as aligned plain text.
@@ -18,12 +20,13 @@ func (r Report) WriteText(w io.Writer) error {
 
 	sb.WriteString("\nRanking (best first: score, then pass rate, fewer errors, tokens, time)\n")
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  #\tconfiguration\tscore\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share")
+	fmt.Fprintln(tw, "  #\tconfiguration\tscore\t95% interval\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share")
 	for _, s := range r.Configs {
-		fmt.Fprintf(tw, "  %d\t%s\t%.2f\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Score, s.Passed, s.Samples, s.Errors,
+		fmt.Fprintf(tw, "  %d\t%s\t%.2f\t%s\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
 			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
 	}
 	tw.Flush()
+	writeComparisonsText(&sb, r.Comparisons)
 
 	sb.WriteString("\nCases (mean score, passed/samples; E = errors)\n")
 	tw = tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
@@ -60,11 +63,12 @@ func (r Report) WriteMarkdown(w io.Writer) error {
 		fmt.Fprintf(&sb, "\n> warning: %s\n", wn)
 	}
 
-	sb.WriteString("\n## Ranking\n\n| # | configuration | score | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	sb.WriteString("\n## Ranking\n\n| # | configuration | score | 95% interval | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range r.Configs {
-		fmt.Fprintf(&sb, "| %d | %s | %.2f | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Score, s.Passed, s.Samples, s.Errors,
+		fmt.Fprintf(&sb, "| %d | %s | %.2f | %s | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
 			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
 	}
+	writeComparisonsMarkdown(&sb, r.Comparisons)
 
 	sb.WriteString("\n## Cases (mean score, passed/samples)\n\n| case |")
 	for _, s := range r.Configs {
@@ -141,4 +145,57 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// interval renders a configuration's score interval, or "-" without one.
+func interval(s Summary) string {
+	if s.ScoreLo == nil || s.ScoreHi == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f to %.2f", *s.ScoreLo, *s.ScoreHi)
+}
+
+const comparisonNote = "score of the leader minus each other configuration; 95% bootstrap interval over samples, cases taken as fixed"
+
+func writeComparisonsText(sb *strings.Builder, comps []Comparison) {
+	if len(comps) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\nIs the ranking real? (%s)\n", comparisonNote)
+	for _, c := range comps {
+		fmt.Fprintf(sb, "  %s vs %s: %s\n", c.Leader, c.Other, comparisonText(c))
+	}
+}
+
+func writeComparisonsMarkdown(sb *strings.Builder, comps []Comparison) {
+	if len(comps) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\n## Is the ranking real?\n\n%s.\n\n", comparisonNote)
+	for _, c := range comps {
+		fmt.Fprintf(sb, "- **%s** vs **%s**: %s\n", c.Leader, c.Other, comparisonText(c))
+	}
+}
+
+func comparisonText(c Comparison) string {
+	if c.Diff == nil {
+		return fmt.Sprintf("no interval yet: %d sample(s) per case, at least 2 needed", c.PerCase)
+	}
+	s := fmt.Sprintf("%+.2f (%+.2f to %+.2f), %s", *c.Diff, *c.Lo, *c.Hi, verdictText(c.Verdict))
+	if c.MoreSamples > 0 {
+		s += ": " + moreText(c.MoreSamples) + " would settle it"
+	}
+	return s
+}
+
+func verdictText(v stats.Verdict) string {
+	switch v {
+	case stats.Better:
+		return "the leader is better"
+	case stats.Worse:
+		return "the leader is worse"
+	case stats.Equivalent:
+		return "equivalent (inside the " + fmt.Sprintf("%.2f", stats.DefaultMargin) + " margin)"
+	}
+	return "inconclusive"
 }

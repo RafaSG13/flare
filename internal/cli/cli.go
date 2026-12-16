@@ -20,7 +20,8 @@ commands:
   evaluate  -trace <trace.json> [-case <id>] <experiment.json>
                                                      evaluate one trace against its case
   run       -harness <name> [flags] <experiment.json>  run every case through a harness
-                                                     (claude-code, omp, pi), then evaluate
+                                                     (claude-code, omp, pi), then evaluate;
+                                                     -n N, -more or -budget B choose how many samples
   metrics   [-json] <trace.json>...                    tool calls, tokens, sizes and latencies of traces
   report    [-format text|markdown|json] <run-dir>...  compare run directories of one experiment
   convert   -harness <name> [-case <id>] <raw.jsonl>   convert a raw harness stream to a trace
