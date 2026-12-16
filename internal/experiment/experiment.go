@@ -140,6 +140,29 @@ func (e Experiment) Case(id string) (Case, bool) {
 	return Case{}, false
 }
 
+// Select returns the cases that carry at least one tag of include (every case
+// when include is empty) and none of exclude, in experiment order.
+func (e Experiment) Select(include, exclude []string) []Case {
+	var out []Case
+	for _, c := range e.Cases {
+		if (len(include) == 0 || c.hasAny(include)) && !c.hasAny(exclude) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (c Case) hasAny(tags []string) bool {
+	for _, t := range tags {
+		for _, ct := range c.Tags {
+			if ct == t {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Evaluate runs every evaluator of c on t, in order.
 func (c Case) Evaluate(t trace.Trace) CaseResult {
 	res := CaseResult{CaseID: c.ID, Passed: true, Results: make([]evaluator.Result, 0, len(c.Evaluators))}

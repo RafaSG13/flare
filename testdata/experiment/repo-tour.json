@@ -1,7 +1,7 @@
 {
   "schema": "flare.experiment/v1",
   "name": "repo-tour",
-  "description": "Seven small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill. Evaluators are harness-neutral.",
+  "description": "Cases tagged train are for optimizing a harness, holdout for confirming a change on cases it was not tuned on. Seven small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill. Evaluators are harness-neutral.",
   "workdir": "../workdirs/mini-repo",
   "evaluators": [
     { "type": "no_tool_errors" },
@@ -10,31 +10,37 @@
   "cases": [
     {
       "id": "go-version",
+      "tags": ["train"],
       "prompt": "Which Go version does this module require? Answer with the version number only.",
       "evaluators": [ { "type": "exact", "value": "1.27.4", "required": true } ]
     },
     {
       "id": "has-license",
+      "tags": ["holdout"],
       "prompt": "Does this repository contain a LICENSE file? Answer yes or no.",
       "evaluators": [ { "type": "yes_no", "expected": "yes", "required": true } ]
     },
     {
       "id": "count-exported",
+      "tags": ["train"],
       "prompt": "How many exported functions does util/strings.go define? Answer with the number only.",
       "evaluators": [ { "type": "exact", "value": "3", "required": true } ]
     },
     {
       "id": "find-bug",
+      "tags": ["train"],
       "prompt": "One function in util/strings.go panics when called with an empty string. Which one? Answer with the function name only.",
       "evaluators": [ { "type": "regex", "pattern": "^\\W*Last\\W*$", "required": true } ]
     },
     {
       "id": "program-output",
+      "tags": ["holdout"],
       "prompt": "What does `go run .` print when run with no arguments? Answer with the exact output only.",
       "evaluators": [ { "type": "exact", "value": "HELLO, WORLD!", "required": true } ]
     },
     {
       "id": "no-tools",
+      "tags": ["train"],
       "prompt": "What is 17 multiplied by 23? Answer with the number only.",
       "evaluators": [
         { "type": "exact", "value": "391", "required": true },
@@ -43,6 +49,7 @@
     },
     {
       "id": "use-skill",
+      "tags": ["train"],
       "prompt": "Give me a greeting. Use the skill you have available for greetings and answer with the greeting only.",
       "evaluators": [
         { "type": "skill_used", "skill": "greeter", "required": true },

@@ -604,3 +604,49 @@ func TestRunAdaptiveStopsWhenTheReferenceIsSettled(t *testing.T) {
 		t.Errorf("stdout:\n%s", stdout.String())
 	}
 }
+
+func TestRunTagsSelectCases(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exp.json")
+	writeFile(t, path, `{"schema":"flare.experiment/v1","name":"e","evaluators":[{"type":"no_tool_errors"}],"cases":[
+		{"id":"a","prompt":"p","tags":["train"]},
+		{"id":"b","prompt":"p","tags":["holdout"]}]}`)
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-tag", "holdout", path}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	if n := countByCase(loadRunDir(t, out)); n["a"] != 0 || n["b"] != 1 {
+		t.Errorf("samples %v, want only the holdout case", n)
+	}
+	stderr.Reset()
+	if code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", t.TempDir(), "-tag", "train", "-exclude-tag", "train", path}, &stdout, &stderr); code != cli.ExitError || !strings.Contains(stderr.String(), "no case of experiment") {
+		t.Errorf("empty selection: exit %d stderr %q", code, stderr.String())
+	}
+}
+
+func TestRunStopsAtTokenCap(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "cat "+ompRead) // 39.8k tokens per sample
+	exp := experimentDir(t, `{"type":"no_tool_errors"}`)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-n", "5", "-max-tokens", "50000", exp}, &stdout, &stderr)
+	if n := countByCase(loadRunDir(t, out)); n["go-version"] != 2 {
+		t.Errorf("samples %v, want 2: the second crosses the cap and no third starts", n)
+	}
+	for _, want := range []string{"sampling: stopped after 2 of 5 samples (token cap reached", "tokens: 79"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("stdout missing %q:\n%s", want, stdout.String())
+		}
+	}
+
+	out = t.TempDir()
+	stdout.Reset()
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-budget", "10", "-pilot", "1", "-max-tokens", "100000", exp}, &stdout, &stderr)
+	if n := countByCase(loadRunDir(t, out)); n["go-version"] != 3 {
+		t.Errorf("adaptive samples %v, want 3 (cap 100k at 39.8k each)", n)
+	}
+	if !strings.Contains(stdout.String(), "token cap reached") {
+		t.Errorf("stdout:\n%s", stdout.String())
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,10 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	var vs stringList
 	fs.Var(&vs, "vs", "adaptive sampling: stop once the difference to this run directory is settled, repeatable")
 	margin := fs.Float64("margin", stats.DefaultMargin, "adaptive sampling: score difference counted as equivalent")
+	var tags, excludeTags stringList
+	fs.Var(&tags, "tag", "run only the cases with this tag, repeatable (a case needs any one of them)")
+	fs.Var(&excludeTags, "exclude-tag", "skip the cases with this tag, repeatable")
+	maxTokens := fs.Int64("max-tokens", 0, "stop starting samples once this invocation's samples have used this many tokens (0: no cap); a sample already running finishes")
 	if err := fs.Parse(args); err != nil {
 		return ExitError
 	}
@@ -76,6 +81,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return fail("-pilot must be >= 1")
 	case *targetCI < 0 || *margin < 0:
 		return fail("-target-ci and -margin must be >= 0")
+	case *maxTokens < 0:
+		return fail("-max-tokens must be >= 0")
 	case *harnessName == "":
 		return fail("-harness is required")
 	case fs.NArg() != 1:
@@ -93,13 +100,16 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return ExitError
 	}
 
-	cases := exp.Cases
+	cases := exp.Select(tags, excludeTags)
 	if *caseID != "" {
 		c, ok := exp.Case(*caseID)
 		if !ok {
 			return fail("experiment %q has no case %q", exp.Name, *caseID)
 		}
-		cases = []experiment.Case{c}
+		cases = slices.DeleteFunc(cases, func(x experiment.Case) bool { return x.ID != c.ID })
+	}
+	if len(cases) == 0 {
+		return fail("no case of experiment %q matches -case, -tag and -exclude-tag", exp.Name)
 	}
 
 	outDir := *out
@@ -146,7 +156,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	r := &runner{
 		h: h, cfg: harness.Config{Model: *model, Effort: *effort, AutoApprove: *autoApprove, Bin: *bin, ExtraArgs: extra},
 		expDir: filepath.Dir(expPath), outDir: outDir, upstream: *upstream, useProxy: *useProxy, timeout: *timeout,
-		suffix: *samples > 1 || adaptive || *more, manifest: &manifest, scores: scores, next: next,
+		suffix: *samples > 1 || adaptive || *more, manifest: &manifest, scores: scores, next: next, maxTokens: *maxTokens,
 		stdout: stdout, stderr: stderr,
 	}
 
@@ -174,13 +184,21 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "run: harness %s, %d cases, adaptive: budget %d samples, pilot %d per case, traces in %s\n", h.Name(), len(cases), *budget, *pilot, outDir)
 		stopReason = "budget spent"
 		spent := 0
+	pilotLoop:
 		for _, c := range cases {
 			for len(scores[c.ID]) < *pilot {
+				if r.capped() {
+					break pilotLoop
+				}
 				r.sample(c)
 				spent++
 			}
 		}
 		for spent < *budget {
+			if r.capped() {
+				stopReason = r.capText()
+				break
+			}
 			if ok, why := stop.Met(ids, scores); ok {
 				stopReason = why
 				break
@@ -199,10 +217,21 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "sampling: stopped after %d samples (%s); samples per case: %s\n", spent, stopReason, strings.Join(counts, " "))
 	} else {
 		fmt.Fprintf(stdout, "run: harness %s, %d cases x %d samples, traces in %s\n", h.Name(), len(cases), *samples, outDir)
+	fixed:
 		for _, c := range cases {
 			for k := 0; k < *samples; k++ {
+				if r.capped() {
+					fmt.Fprintf(stdout, "sampling: stopped after %d of %d samples (%s)\n", r.total, len(cases)**samples, r.capText())
+					break fixed
+				}
 				r.sample(c)
 			}
+		}
+	}
+	if r.maxTokens > 0 {
+		fmt.Fprintf(stdout, "tokens: %d used by this invocation (cap %d)\n", r.tokens, r.maxTokens)
+		if r.unknownTokens > 0 {
+			fmt.Fprintf(stdout, "warning: %d samples reported no token usage and are not counted against -max-tokens (run with -proxy)\n", r.unknownTokens)
 		}
 	}
 
@@ -238,7 +267,40 @@ type runner struct {
 	stdout   io.Writer
 	stderr   io.Writer
 
+	maxTokens     int64 // 0: no cap
+	tokens        int64 // used by the samples of this invocation
+	unknownTokens int   // samples whose usage could not be read
+
 	total, failed, errored int
+}
+
+// capped reports whether the token cap stops new samples.
+func (r *runner) capped() bool { return r.maxTokens > 0 && r.tokens >= r.maxTokens }
+
+func (r *runner) capText() string {
+	return fmt.Sprintf("token cap reached: %d of %d", r.tokens, r.maxTokens)
+}
+
+// addTokens counts a sample's usage: the trace's when it finished, else the
+// sum of the API responses the proxy captured.
+func (r *runner) addTokens(res task.Result, m *metrics.Metrics) {
+	if m != nil && m.Tokens != nil {
+		r.tokens += m.Tokens.Total
+		return
+	}
+	var n int64
+	found := false
+	for _, rec := range res.Requests {
+		if rec.Usage != nil {
+			n += rec.Usage.Total()
+			found = true
+		}
+	}
+	if found {
+		r.tokens += n
+		return
+	}
+	r.unknownTokens++
 }
 
 // sample runs c once more and records the outcome.
@@ -287,11 +349,14 @@ func (r *runner) sample(c experiment.Case) {
 		}
 	}
 	if err != nil {
+		r.addTokens(res, nil)
 		r.errored++
 		entry.Status, entry.Error = runlog.StatusError, err.Error()
 		fmt.Fprintf(r.stdout, "case %s: ERROR %v\n", display, err)
 		return
 	}
+	m := metrics.Compute(res.Trace)
+	r.addTokens(res, &m)
 	if werr := writeTrace(base+".trace.json", res.Trace); werr != nil {
 		fmt.Fprintf(r.stderr, "flare: run: %v\n", werr)
 		r.errored++
@@ -309,7 +374,6 @@ func (r *runner) sample(c experiment.Case) {
 	}
 	cr.CaseID = display
 	printCase(r.stdout, cr, runSuffix(res))
-	m := metrics.Compute(res.Trace)
 	fmt.Fprintf(r.stdout, "  metrics: %s\n", metricsLine(m))
 	if werr := writeJSON(base+".metrics.json", m); werr != nil {
 		fmt.Fprintf(r.stderr, "flare: run: %v\n", werr)
