@@ -12,7 +12,7 @@ Flare evaluates and optimizes coding-agent harnesses: run an experiment of cases
 2. **Task**: run a harness (Claude Code, omp, pi) with a given model and effort on each case, in an isolated working directory. *Implemented.*
 3. **Traces**: tool calls, thinking, skills and per-request API latencies normalized across harnesses; raw requests captured by a reverse proxy. *Implemented.*
 4. **Metrics**: tool-call counts and failures, tokens, input/output sizes, latencies. *Implemented.*
-5. **Report**: compare configurations and show what to optimize.
+5. **Report**: compare configurations and show what to optimize. *Implemented.*
 
 See [ROADMAP.md](ROADMAP.md) for the iteration plan.
 
@@ -54,6 +54,34 @@ Unless `-proxy=false`, the harness talks to a local reverse proxy that forwards 
 Useful flags: `-case <id>` runs one case, `-auto-approve` lets the agent use Bash and Edit in headless mode, `-bin <path>` selects the executable, `-arg <flag>` (repeatable) passes extra arguments to the harness (for example `-arg --no-skills`), `-timeout` bounds each case (default 10m).
 
 Harness specifics: `-effort` maps to `--effort` (claude-code) and `--thinking` (omp, pi); there is no temperature option because none of the three CLIs exposes one. Tool names stay native (`Read` in claude-code, `read` in omp and pi).
+
+### Compare configurations
+
+Run the same experiment under each configuration you want to compare, several samples per case (agents are not deterministic, so one draw says little), then hand the run directories to `flare report`:
+
+```sh
+./bin/flare run -harness claude-code -model haiku -effort low -n 5 -out runs/cc  testdata/experiment/smoke.json
+./bin/flare run -harness omp         -model haiku -effort low -n 5 -out runs/omp testdata/experiment/smoke.json
+./bin/flare run -harness omp -model haiku -label "omp no skills" -arg --no-skills -n 5 -out runs/noskills testdata/experiment/smoke.json
+./bin/flare report runs/cc runs/omp runs/noskills                 # text
+./bin/flare report -format markdown runs/* > report.md            # for an issue or PR comment
+./bin/flare report -format json runs/*                            # for scripts
+```
+
+```
+Ranking (best first: pass rate, then fewer errors, tokens, time)
+  #  configuration          passed  errors  tool calls  tool fail  tokens  out tokens  time  API p95  API share
+  1  omp haiku/low          3/3     0       1.0         0%         39.9k   56          1.5s  594ms    75%
+  2  claude-code haiku/low  3/3     0       1.0         0%         49.4k   135         5s    1.3s     47%
+
+What to optimize
+  [low] claude-code haiku/low: only 47% of the run time is spent waiting for the model API: ...
+  [low] claude-code haiku/low: 24% more tokens than "omp haiku/low" for the same pass rate (49.4k vs 39.9k per sample) and 221% more time
+```
+
+Every `flare run` leaves a `run.json` manifest in its output directory (configuration, outcome of each sample, evaluator results, file names); the report is built from those. A configuration is named after its harness, model and effort unless you pass `-label`. Only cases present in every run are compared. Configurations are ranked by pass rate (errors count as not passed), then fewer errors, fewer tokens, less time.
+
+The findings are rules with fixed thresholds, and each one quotes its evidence: failing evaluators, runs that did not finish, flaky cases (pass in some samples only), tools that fail often, tools that return very large outputs, cases that cost far more than the rest, cases with many tool calls, little time spent on the API, and the cost gap between configurations that tie on pass rate.
 
 ### Metrics
 

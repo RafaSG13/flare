@@ -3,7 +3,7 @@
 ## Project Overview
 Flare is a Go CLI that evaluates and optimizes coding-agent harnesses (Claude Code, omp, pi). Pipeline: **Experiment** (cases + evaluators) → **Task** (run a harness with model/effort/temperature) → **Traces** (tool calls, thinking, skills, latencies) → **Metrics** → **Report**. It is built by iterations; see `ROADMAP.md`.
 
-**Status: iteration 4 (metrics).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/metrics`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: metrics, report. Do not assume they exist.
+**Status: iteration 5 (report).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/metrics`, `internal/runlog`, `internal/report`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: metrics, report. Do not assume they exist.
 
 ## Architecture & Data Flow
 Strict dependency direction, never reversed:
@@ -13,7 +13,7 @@ cmd/flare -> cli -> task -> harness -> trace
                         \-> proxy -> trace
                  \-> experiment -> evaluator -> trace
 ```
-`metrics` imports only `trace`. `cli` also imports `harness`, `metrics`, `proxy` and `trace` directly.
+`metrics` imports only `trace`; `runlog` imports `evaluator`; `report` imports `runlog` and `metrics`. `cli` also imports `harness`, `metrics`, `proxy` and `trace` directly.
 
 - `trace` imports nothing from the project; `evaluator` and `harness` import only `trace`; `experiment` imports `evaluator` and `trace`; `proxy` imports `trace`; `task` imports `harness`, `proxy` and `trace`.
 - `trace`, `evaluator`, `experiment` and `harness` are pure: no file I/O, no processes, only `io.Reader`. `proxy` only opens a local listener and dials the upstream. `task` is the only package that starts processes and copies directories (process start sits behind `task.Exec`). File access for experiments and traces lives in `cli`.
@@ -31,6 +31,10 @@ Flow: experiment JSON → `experiment.Load` → `task.Run` (copy workdir, run `h
 - Tokens: `Trace.Usage` (harness-reported total) wins; else the sum of `Request.Usage` (parsed by the proxy from Anthropic Messages responses: the last `message_delta` of a stream, else `message_start`); else unknown. claude-code's per-message `assistant` usage is a snapshot taken when the message starts and is NOT used: only the `result` event has final counts. omp/pi sum the per-message `usage` of `message_end`.
 - `Usage.InputTokens` excludes cache reads/writes; `Total` sums all four counters.
 - Latency stats (mean, p50, p95 nearest-rank, max) use `Request.DurationMs` / `TTFBMs`; failed requests are transport errors and status >= 400.
+
+## Run manifest and report
+`flare run` writes `run.json` (`flare.run/v1`, package `runlog`) into its output directory: configuration (`label`, harness, model, effort, args), `samples` per case, and per sample the status (`pass`/`fail`/`error`), evaluator results and relative file names. With `-n > 1` files are named `<case>.<k>.*`.
+`report.Build([]report.Config)` is pure: it requires one experiment, compares only the cases every run has, ranks by (pass rate, fewer errors, fewer tokens, less time) with errors counting as not passed, and derives `Finding`s with fixed thresholds (constants in `internal/report/findings.go`, each message quotes its evidence). `cli` loads the directories (manifest + traces -> metrics) and picks the format. Add a finding by adding a function in `findings.go` and calling it from `findings()`.
 
 ## Harness adapters
 `harness.Harness` = `Name`, `Command(cfg, prompt)`, `Parse(io.Reader)`. Registry in `internal/harness/harness.go`.
