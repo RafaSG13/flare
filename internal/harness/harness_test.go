@@ -95,12 +95,13 @@ func TestParseFixtures(t *testing.T) {
 		wantOut   string
 		wantSkill string
 		wantTool  string // output of the first tool call, substring
+		wantUsage trace.Usage
 	}{
-		{"claude read", "claude-code", "claude-code/read.jsonl", []string{"tool_call:Read", "tool_call:Read", "text"}, "1.27.4", "", "module x"},
-		{"claude skill", "claude-code", "claude-code/skill.jsonl", []string{"thinking", "tool_call:Skill", "thinking", "text"}, "Ahoy, matey", "greeter", ""},
-		{"omp read", "omp", "omp/read.jsonl", []string{"tool_call:read", "text"}, "1.27.4", "", "go 1.27.4"},
-		{"omp skill", "omp", "omp/skill.jsonl", nil, "Ahoy, matey", "greeter", ""},
-		{"pi skill", "pi", "pi/skill.jsonl", []string{"thinking", "tool_call:read", "text"}, "Ahoy, matey", "greeter", "Ahoy, matey"},
+		{"claude read", "claude-code", "claude-code/read.jsonl", []string{"tool_call:Read", "tool_call:Read", "text"}, "1.27.4", "", "module x", trace.Usage{InputTokens: 4, OutputTokens: 124, CacheReadTokens: 35379, CacheWriteTokens: 16428}},
+		{"claude skill", "claude-code", "claude-code/skill.jsonl", []string{"thinking", "tool_call:Skill", "thinking", "text"}, "Ahoy, matey", "greeter", "", trace.Usage{InputTokens: 4, OutputTokens: 195, CacheReadTokens: 33775, CacheWriteTokens: 14664}},
+		{"omp read", "omp", "omp/read.jsonl", []string{"tool_call:read", "text"}, "1.27.4", "", "go 1.27.4", trace.Usage{InputTokens: 6, OutputTokens: 56, CacheReadTokens: 19832, CacheWriteTokens: 19898}},
+		{"omp skill", "omp", "omp/skill.jsonl", nil, "Ahoy, matey", "greeter", "", trace.Usage{InputTokens: 6, OutputTokens: 61, CacheReadTokens: 19855, CacheWriteTokens: 20004}},
+		{"pi skill", "pi", "pi/skill.jsonl", []string{"thinking", "tool_call:read", "text"}, "Ahoy, matey", "greeter", "Ahoy, matey", trace.Usage{InputTokens: 20, OutputTokens: 25}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,6 +123,9 @@ func TestParseFixtures(t *testing.T) {
 			}
 			if skill != tt.wantSkill {
 				t.Errorf("skill %q, want %q", skill, tt.wantSkill)
+			}
+			if tr.Usage == nil || *tr.Usage != tt.wantUsage {
+				t.Errorf("usage %+v, want %+v", tr.Usage, tt.wantUsage)
 			}
 			if tt.wantTool != "" {
 				if calls := tr.ToolCalls(); len(calls) == 0 || !strings.Contains(calls[0].Output, tt.wantTool) {

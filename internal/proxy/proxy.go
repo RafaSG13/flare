@@ -23,21 +23,23 @@ const MaxBody = 16 << 20
 
 // Record is one proxied request. It marshals to one line of the capture file.
 type Record struct {
-	Seq            int         `json:"seq"`
-	Method         string      `json:"method"`
-	Path           string      `json:"path"`
-	Status         int         `json:"status"`
-	Start          time.Time   `json:"start"`
-	TTFBMs         float64     `json:"ttfb_ms"`
-	DurationMs     float64     `json:"duration_ms"`
-	RequestBytes   int64       `json:"request_bytes"`
-	ResponseBytes  int64       `json:"response_bytes"`
-	Error          string      `json:"error,omitempty"`
-	RequestHeader  http.Header `json:"request_headers"`
-	ResponseHeader http.Header `json:"response_headers,omitempty"`
-	RequestBody    string      `json:"request_body"`
-	ResponseBody   string      `json:"response_body,omitempty"`
-	Truncated      bool        `json:"truncated,omitempty"` // a body exceeded MaxBody
+	Seq            int          `json:"seq"`
+	Method         string       `json:"method"`
+	Path           string       `json:"path"`
+	Status         int          `json:"status"`
+	Start          time.Time    `json:"start"`
+	TTFBMs         float64      `json:"ttfb_ms"`
+	DurationMs     float64      `json:"duration_ms"`
+	RequestBytes   int64        `json:"request_bytes"`
+	ResponseBytes  int64        `json:"response_bytes"`
+	Error          string       `json:"error,omitempty"`
+	RequestHeader  http.Header  `json:"request_headers"`
+	ResponseHeader http.Header  `json:"response_headers,omitempty"`
+	RequestBody    string       `json:"request_body"`
+	ResponseBody   string       `json:"response_body,omitempty"`
+	Truncated      bool         `json:"truncated,omitempty"` // a body exceeded MaxBody
+	Model          string       `json:"model,omitempty"`     // from the response, else the request
+	Usage          *trace.Usage `json:"usage,omitempty"`     // Anthropic Messages responses only
 }
 
 // Summary returns the record without headers and bodies, as stored in a trace.
@@ -46,6 +48,7 @@ func (r Record) Summary() trace.Request {
 		Method: r.Method, Path: r.Path, Status: r.Status, Start: r.Start,
 		TTFBMs: r.TTFBMs, DurationMs: r.DurationMs,
 		RequestBytes: r.RequestBytes, ResponseBytes: r.ResponseBytes, Error: r.Error,
+		Model: r.Model, Usage: r.Usage,
 	}
 }
 
@@ -56,8 +59,9 @@ type Proxy struct {
 	srv      *http.Server
 	ln       net.Listener
 
-	mu      sync.Mutex
-	records []Record
+	inflight sync.WaitGroup // handlers still running; a record is added when its handler ends
+	mu       sync.Mutex
+	records  []Record
 }
 
 // Start listens on a free local port and proxies to upstream, a http(s) URL
@@ -87,8 +91,16 @@ func (p *Proxy) URL() string { return "http://" + p.ln.Addr().String() }
 // Close stops the listener and drops open connections.
 func (p *Proxy) Close() error { return p.srv.Close() }
 
-// Records returns the requests seen so far in start order.
+// Records returns the requests seen so far in start order. It first waits
+// briefly for handlers still finishing, since a client can see the last byte
+// of a response before the proxy has stored its record.
 func (p *Proxy) Records() []Record {
+	idle := make(chan struct{})
+	go func() { p.inflight.Wait(); close(idle) }()
+	select {
+	case <-idle:
+	case <-time.After(5 * time.Second):
+	}
 	p.mu.Lock()
 	out := append([]Record(nil), p.records...)
 	p.mu.Unlock()
@@ -104,6 +116,8 @@ var hopHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy
 var secretHeaders = map[string]bool{"Authorization": true, "X-Api-Key": true, "Proxy-Authorization": true, "Cookie": true, "Set-Cookie": true}
 
 func (p *Proxy) handle(w http.ResponseWriter, r *http.Request) {
+	p.inflight.Add(1)
+	defer p.inflight.Done()
 	rec := Record{Method: r.Method, Path: r.URL.RequestURI(), RequestHeader: redact(r.Header)}
 
 	reqBody, err := io.ReadAll(r.Body)
@@ -186,6 +200,12 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.DurationMs = ms(time.Since(rec.Start))
 	rec.ResponseBody = body.String()
+	if rec.Status == http.StatusOK {
+		rec.Model, rec.Usage = parseAnthropic(rec.ResponseBody)
+	}
+	if rec.Model == "" {
+		rec.Model = requestModel(rec.RequestBody)
+	}
 	p.add(rec)
 }
 
