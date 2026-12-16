@@ -1,0 +1,21 @@
+{
+  "schema": "flare.experiment/v1",
+  "name": "broken",
+  "cases": [
+    {
+      "id": "a",
+      "prompt": "first",
+      "evaluators": [ { "type": "regex", "pattern": "(" } ]
+    },
+    {
+      "id": "a",
+      "prompt": "second",
+      "evaluators": [ { "type": "nope" } ]
+    },
+    {
+      "id": "b",
+      "prompt": "   ",
+      "evaluators": [ { "type": "contains", "value": "x", "pattern": "y" } ]
+    }
+  ]
+}
