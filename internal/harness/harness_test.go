@@ -209,3 +209,34 @@ func mustJSON(t *testing.T, tr trace.Trace) string {
 	}
 	return string(b)
 }
+
+func TestCommandProxy(t *testing.T) {
+	const base = "http://127.0.0.1:9999"
+	for _, name := range []string{"claude-code", "omp"} {
+		c := mustGet(t, name).Command(Config{BaseURL: base}, "P")
+		if !reflect.DeepEqual(c.Env, []string{"ANTHROPIC_BASE_URL=" + base}) || c.Files != nil {
+			t.Errorf("%s: env %v files %v, want ANTHROPIC_BASE_URL only", name, c.Env, c.Files)
+		}
+		if c := mustGet(t, name).Command(Config{}, "P"); c.Env != nil {
+			t.Errorf("%s without proxy: env %v, want none", name, c.Env)
+		}
+	}
+
+	c := mustGet(t, "pi").Command(Config{BaseURL: base, Model: "openai/gpt-5"}, "P")
+	wantArgs := []string{"-p", "--mode", "json", "--no-session", "--model", "openai/gpt-5", "-e", "$FLARE_HOME/proxy.ts", "P"}
+	if !reflect.DeepEqual(c.Args, wantArgs) {
+		t.Errorf("pi args %q, want %q", c.Args, wantArgs)
+	}
+	if !reflect.DeepEqual(c.Env, []string{"FLARE_PROXY_URL=" + base, "FLARE_PROXY_PROVIDER=openai"}) {
+		t.Errorf("pi env %v", c.Env)
+	}
+	if ext := c.Files["proxy.ts"]; !strings.Contains(ext, "registerProvider(process.env.FLARE_PROXY_PROVIDER") {
+		t.Errorf("pi extension %q", ext)
+	}
+	if c := mustGet(t, "pi").Command(Config{BaseURL: base}, "P"); c.Env[1] != "FLARE_PROXY_PROVIDER=anthropic" {
+		t.Errorf("pi without model prefix: env %v, want the anthropic provider", c.Env)
+	}
+	if c := mustGet(t, "pi").Command(Config{}, "P"); c.Env != nil || c.Files != nil {
+		t.Errorf("pi without proxy: env %v files %v, want none", c.Env, c.Files)
+	}
+}

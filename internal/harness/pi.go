@@ -2,6 +2,7 @@ package harness
 
 import (
 	"io"
+	"strings"
 
 	"github.com/RafaSG13/flare/internal/trace"
 )
@@ -20,7 +21,31 @@ func (pi) Command(cfg Config, prompt string) Cmd {
 	if cfg.Effort != "" {
 		flags = append(flags, "--thinking", cfg.Effort)
 	}
-	return command("pi", cfg, flags, prompt, false)
+	if cfg.BaseURL == "" {
+		return command("pi", cfg, flags, prompt, false)
+	}
+	// pi has no base-URL flag or variable; an extension overrides the provider.
+	flags = append(flags, "-e", "$FLARE_HOME/proxy.ts")
+	c := command("pi", cfg, flags, prompt, false)
+	c.Env = []string{"FLARE_PROXY_URL=" + cfg.BaseURL, "FLARE_PROXY_PROVIDER=" + piProvider(cfg.Model)}
+	c.Files = map[string]string{"proxy.ts": piProxyExtension}
+	return c
+}
+
+// piProxyExtension points one provider of pi at the capture proxy.
+const piProxyExtension = `export default function (pi: any) {
+  pi.registerProvider(process.env.FLARE_PROXY_PROVIDER, { baseUrl: process.env.FLARE_PROXY_URL });
+}
+`
+
+// piProvider returns the provider id of a "provider/model" name. A name
+// without prefix is assumed to be an Anthropic model: with the capture proxy,
+// pi users should pass "provider/model" for any other provider.
+func piProvider(model string) string {
+	if p, _, ok := strings.Cut(model, "/"); ok && p != "" {
+		return p
+	}
+	return "anthropic"
 }
 
 func (pi) Parse(r io.Reader) (trace.Trace, error) { return parsePiWire("pi", r) }

@@ -3,6 +3,8 @@ package task_test
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,5 +123,104 @@ func TestRunKeepsRawOnParseFailure(t *testing.T) {
 	}
 	if string(res.Raw) != "not json at all" {
 		t.Errorf("Raw %q, want the stdout kept for inspection", res.Raw)
+	}
+}
+
+// proxyHarness reports cfg.BaseURL to the Exec through the environment and
+// carries a file for $FLARE_HOME.
+type proxyHarness struct{ files map[string]string }
+
+func (proxyHarness) Name() string { return "px" }
+func (h proxyHarness) Command(cfg harness.Config, prompt string) harness.Cmd {
+	return harness.Cmd{Path: "cat", Args: []string{"$FLARE_HOME/a.txt"}, Env: []string{"BASE=" + cfg.BaseURL, "HOME_DIR=$FLARE_HOME", "KEEP=$OTHER"}, Files: h.files}
+}
+func (proxyHarness) Parse(r io.Reader) (trace.Trace, error) {
+	b, _ := io.ReadAll(r)
+	return trace.Trace{Schema: trace.SchemaV1, Harness: "px", Output: string(b)}, nil
+}
+
+func TestRunCapturesRequestsThroughProxy(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(30 * time.Millisecond)
+		io.WriteString(w, `{"answer":42}`)
+	}))
+	defer up.Close()
+
+	// The fake process calls the API at the base URL it was configured with.
+	ex := func(ctx context.Context, _ string, cmd harness.Cmd, out io.Writer) error {
+		var base string
+		for _, e := range cmd.Env {
+			if v, ok := strings.CutPrefix(e, "BASE="); ok {
+				base = v
+			}
+		}
+		resp, err := http.Post(base+"/v1/messages", "application/json", strings.NewReader(`{"q":1}`))
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		_, err = io.Copy(out, resp.Body)
+		return err
+	}
+	res, err := task.Run(context.Background(), proxyHarness{files: map[string]string{"a.txt": "x"}}, harness.Config{}, task.Spec{CaseID: "c", Prompt: "p", Upstream: up.URL}, ex)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Trace.Output != `{"answer":42}` {
+		t.Errorf("output %q, want the proxied response", res.Trace.Output)
+	}
+	if len(res.Trace.Requests) != 1 || len(res.Requests) != 1 {
+		t.Fatalf("got %d trace requests and %d records, want 1 each", len(res.Trace.Requests), len(res.Requests))
+	}
+	r := res.Trace.Requests[0]
+	if r.Method != "POST" || r.Path != "/v1/messages" || r.Status != 200 || r.RequestBytes != 7 || r.ResponseBytes != 13 || r.DurationMs < 25 {
+		t.Errorf("request summary %+v", r)
+	}
+	if res.Requests[0].RequestBody != `{"q":1}` || res.Requests[0].ResponseBody != `{"answer":42}` {
+		t.Errorf("record bodies %q %q", res.Requests[0].RequestBody, res.Requests[0].ResponseBody)
+	}
+}
+
+func TestRunWithoutUpstreamHasNoProxy(t *testing.T) {
+	ex := func(_ context.Context, _ string, cmd harness.Cmd, out io.Writer) error {
+		io.WriteString(out, strings.Join(cmd.Env, ","))
+		return nil
+	}
+	res, err := task.Run(context.Background(), proxyHarness{}, harness.Config{}, task.Spec{CaseID: "c", Prompt: "p"}, ex)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.HasPrefix(res.Trace.Output, "BASE=,") || len(res.Requests) != 0 || res.Trace.Requests != nil {
+		t.Errorf("output %q requests %d, want an empty base URL and no requests", res.Trace.Output, len(res.Requests))
+	}
+}
+
+func TestRunExpandsFlareHome(t *testing.T) {
+	var home string
+	keptOther := false
+	ex := func(ctx context.Context, dir string, cmd harness.Cmd, out io.Writer) error {
+		home = filepath.Dir(cmd.Args[0])
+		for _, e := range cmd.Env {
+			if v, ok := strings.CutPrefix(e, "HOME_DIR="); ok && v != home {
+				t.Errorf("env HOME_DIR=%q, want %q", v, home)
+			}
+			if e == "KEEP=$OTHER" {
+				keptOther = true
+			}
+		}
+		if !keptOther {
+			t.Errorf("unknown variable $OTHER was rewritten in env %v, want it left alone", cmd.Env)
+		}
+		return task.ExecOS(ctx, dir, cmd, out)
+	}
+	res, err := task.Run(context.Background(), proxyHarness{files: map[string]string{"a.txt": "hello"}}, harness.Config{}, task.Spec{CaseID: "c", Prompt: "p"}, ex)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Trace.Output != "hello" {
+		t.Errorf("output %q, want the file written under $FLARE_HOME", res.Trace.Output)
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Errorf("home %s still exists after Run (stat err %v)", home, err)
 	}
 }

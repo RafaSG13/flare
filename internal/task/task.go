@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/RafaSG13/flare/internal/harness"
+	"github.com/RafaSG13/flare/internal/proxy"
 	"github.com/RafaSG13/flare/internal/trace"
 )
 
@@ -23,6 +24,7 @@ type Spec struct {
 	CaseID   string
 	Prompt   string
 	Template string // directory copied into the run's working directory; empty for an empty directory
+	Upstream string // model API URL to capture through the proxy; empty runs without a proxy
 }
 
 // Result is the outcome of one run. Raw holds the harness's stdout and is
@@ -31,6 +33,7 @@ type Result struct {
 	Trace    trace.Trace
 	Raw      []byte
 	Duration time.Duration
+	Requests []proxy.Record // captured API requests; empty without Upstream. Filled even when Run fails.
 }
 
 // Exec starts cmd with dir as working directory and writes its stdout to
@@ -38,8 +41,10 @@ type Result struct {
 type Exec func(ctx context.Context, dir string, cmd harness.Cmd, stdout io.Writer) error
 
 // Run executes spec with harness h and returns its trace. The working
-// directory is a fresh copy of spec.Template, removed when Run returns. A
-// non-zero exit, a timeout or an unparsable stream is an error.
+// directory is a fresh copy of spec.Template, removed when Run returns. With
+// spec.Upstream the harness is pointed at a private capture proxy for the
+// duration of the run and the trace carries the request summaries. A non-zero
+// exit, a timeout or an unparsable stream is an error.
 func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, ex Exec) (Result, error) {
 	dir, err := os.MkdirTemp("", "flare-case-")
 	if err != nil {
@@ -52,10 +57,28 @@ func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, 
 		}
 	}
 
+	var px *proxy.Proxy
+	if spec.Upstream != "" {
+		if px, err = proxy.Start(spec.Upstream); err != nil {
+			return Result{}, fmt.Errorf("task: %w", err)
+		}
+		defer px.Close()
+		cfg.BaseURL = px.URL()
+	}
+
+	cmd, cleanup, err := prepare(h.Command(cfg, spec.Prompt))
+	if err != nil {
+		return Result{}, fmt.Errorf("task: %w", err)
+	}
+	defer cleanup()
+
 	var raw bytes.Buffer
 	start := time.Now()
-	execErr := ex(ctx, dir, h.Command(cfg, spec.Prompt), &raw)
+	execErr := ex(ctx, dir, cmd, &raw)
 	res := Result{Raw: raw.Bytes(), Duration: time.Since(start)}
+	if px != nil {
+		res.Requests = px.Records()
+	}
 
 	tr, parseErr := h.Parse(bytes.NewReader(res.Raw))
 	switch {
@@ -69,8 +92,49 @@ func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, 
 		return res, fmt.Errorf("task: %w", parseErr)
 	}
 	tr.CaseID = spec.CaseID
+	for _, r := range res.Requests {
+		tr.Requests = append(tr.Requests, r.Summary())
+	}
 	res.Trace = tr
 	return res, nil
+}
+
+// prepare materializes cmd.Files in a private directory and substitutes
+// $FLARE_HOME in the arguments and environment. The returned func removes the
+// directory.
+func prepare(cmd harness.Cmd) (harness.Cmd, func(), error) {
+	if len(cmd.Files) == 0 {
+		return cmd, func() {}, nil
+	}
+	home, err := os.MkdirTemp("", "flare-home-")
+	if err != nil {
+		return cmd, nil, err
+	}
+	cleanup := func() { os.RemoveAll(home) }
+	for rel, content := range cmd.Files {
+		if err := os.WriteFile(filepath.Join(home, filepath.Base(rel)), []byte(content), 0o600); err != nil {
+			cleanup()
+			return cmd, nil, err
+		}
+	}
+	expand := func(s string) string {
+		return os.Expand(s, func(name string) string {
+			if name == "FLARE_HOME" {
+				return home
+			}
+			return "$" + name
+		})
+	}
+	out := cmd
+	out.Args = make([]string, len(cmd.Args))
+	for i, a := range cmd.Args {
+		out.Args[i] = expand(a)
+	}
+	out.Env = make([]string, len(cmd.Env))
+	for i, e := range cmd.Env {
+		out.Env[i] = expand(e)
+	}
+	return out, cleanup, nil
 }
 
 // ExecOS is the Exec that starts a real process. On failure the error carries
@@ -78,6 +142,9 @@ func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, 
 func ExecOS(ctx context.Context, dir string, cmd harness.Cmd, stdout io.Writer) error {
 	c := exec.CommandContext(ctx, cmd.Path, cmd.Args...)
 	c.Dir = dir
+	if len(cmd.Env) > 0 {
+		c.Env = append(os.Environ(), cmd.Env...)
+	}
 	c.Stdout = stdout
 	var stderr bytes.Buffer
 	c.Stderr = &stderr

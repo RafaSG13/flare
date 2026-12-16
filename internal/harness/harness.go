@@ -15,13 +15,19 @@ type Config struct {
 	Effort      string   // reasoning effort: passed to --effort (claude-code) or --thinking (omp, pi)
 	AutoApprove bool     // let the agent run every tool without asking; needed for Bash/Edit in headless mode
 	Bin         string   // executable to run instead of the harness default
+	BaseURL     string   // when set, route the model API traffic through this URL (the capture proxy)
 	ExtraArgs   []string // appended verbatim before the prompt
 }
 
-// Cmd is a process to start.
+// Cmd is a process to start. Args and Env values may contain $FLARE_HOME: the
+// runner replaces it with a private directory that it first fills with Files
+// (relative path -> content). Files lets a harness ship a config file without
+// the package touching the disk.
 type Cmd struct {
-	Path string
-	Args []string
+	Path  string
+	Args  []string
+	Env   []string          // KEY=VALUE, added to the inherited environment
+	Files map[string]string // written under $FLARE_HOME before the process starts
 }
 
 // Harness converts between Flare and one coding-agent CLI.

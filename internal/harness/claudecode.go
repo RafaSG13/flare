@@ -24,7 +24,11 @@ func (claudeCode) Command(cfg Config, prompt string) Cmd {
 	if cfg.AutoApprove {
 		flags = append(flags, "--permission-mode", "bypassPermissions")
 	}
-	return command("claude", cfg, flags, prompt, true)
+	c := command("claude", cfg, flags, prompt, true)
+	if cfg.BaseURL != "" {
+		c.Env = []string{"ANTHROPIC_BASE_URL=" + cfg.BaseURL}
+	}
+	return c
 }
 
 // claudeEvent is the subset of a `claude -p --output-format stream-json` line
