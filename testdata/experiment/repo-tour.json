@@ -1,0 +1,53 @@
+{
+  "schema": "flare.experiment/v1",
+  "name": "repo-tour",
+  "description": "Seven small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill. Evaluators are harness-neutral.",
+  "workdir": "../workdirs/mini-repo",
+  "evaluators": [
+    { "type": "no_tool_errors" },
+    { "type": "max_tool_calls", "max": 8 }
+  ],
+  "cases": [
+    {
+      "id": "go-version",
+      "prompt": "Which Go version does this module require? Answer with the version number only.",
+      "evaluators": [ { "type": "exact", "value": "1.27.4" } ]
+    },
+    {
+      "id": "has-license",
+      "prompt": "Does this repository contain a LICENSE file? Answer yes or no.",
+      "evaluators": [ { "type": "yes_no", "expected": "yes" } ]
+    },
+    {
+      "id": "count-exported",
+      "prompt": "How many exported functions does util/strings.go define? Answer with the number only.",
+      "evaluators": [ { "type": "exact", "value": "3" } ]
+    },
+    {
+      "id": "find-bug",
+      "prompt": "One function in util/strings.go panics when called with an empty string. Which one? Answer with the function name only.",
+      "evaluators": [ { "type": "regex", "pattern": "^\\W*Last\\W*$" } ]
+    },
+    {
+      "id": "program-output",
+      "prompt": "What does `go run .` print when run with no arguments? Answer with the exact output only.",
+      "evaluators": [ { "type": "exact", "value": "HELLO, WORLD!" } ]
+    },
+    {
+      "id": "no-tools",
+      "prompt": "What is 17 multiplied by 23? Answer with the number only.",
+      "evaluators": [
+        { "type": "exact", "value": "391" },
+        { "type": "max_tool_calls", "name": "no-tools-needed", "max": 0 }
+      ]
+    },
+    {
+      "id": "use-skill",
+      "prompt": "Give me a greeting. Use the skill you have available for greetings and answer with the greeting only.",
+      "evaluators": [
+        { "type": "skill_used", "skill": "greeter" },
+        { "type": "contains", "value": "Ahoy, matey" }
+      ]
+    }
+  ]
+}

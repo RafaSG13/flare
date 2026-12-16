@@ -79,6 +79,8 @@ What to optimize
   [low] claude-code haiku/low: 24% more tokens than "omp haiku/low" for the same pass rate (49.4k vs 39.9k per sample) and 221% more time
 ```
 
+`testdata/experiment/repo-tour.json` is a ready-made experiment for this: seven small tasks (reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill) over the tiny Go module in `testdata/workdirs/mini-repo`, with evaluators that work on every harness. Three samples per case on each configuration take a few minutes.
+
 Every `flare run` leaves a `run.json` manifest in its output directory (configuration, outcome of each sample, evaluator results, file names); the report is built from those. A configuration is named after its harness, model and effort unless you pass `-label`. Only cases present in every run are compared. Configurations are ranked by pass rate (errors count as not passed), then fewer errors, fewer tokens, less time.
 
 The findings are rules with fixed thresholds, and each one quotes its evidence: failing evaluators, runs that did not finish, flaky cases (pass in some samples only), tools that fail often, tools that return very large outputs, cases that cost far more than the rest, cases with many tool calls, little time spent on the API, and the cost gap between configurations that tie on pass rate.
