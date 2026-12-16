@@ -16,18 +16,55 @@ type Evaluator interface {
 	Evaluate(t trace.Trace) Result
 }
 
-// Result is the outcome of one evaluator on one trace.
+// Result is the outcome of one evaluator on one trace. Weight and Required
+// come from the evaluator's spec and feed Score; a Weight of 0 (results
+// written before weights existed) counts as 1.
 type Result struct {
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Passed bool   `json:"passed"`
-	Detail string `json:"detail"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Passed   bool    `json:"passed"`
+	Detail   string  `json:"detail"`
+	Weight   float64 `json:"weight,omitempty"`
+	Required bool    `json:"required,omitempty"`
+}
+
+// Score grades one sample in [0, 1] from the results of its evaluators: the
+// weighted fraction of evaluators that passed, or 0 when a required evaluator
+// failed. No results score 0.
+func Score(results []Result) float64 {
+	var got, total float64
+	for _, r := range results {
+		w := r.Weight
+		if w <= 0 {
+			w = 1
+		}
+		total += w
+		if r.Passed {
+			got += w
+		} else if r.Required {
+			return 0
+		}
+	}
+	if total == 0 {
+		return 0
+	}
+	return got / total
 }
 
 // base holds the fields common to every evaluator spec.
 type base struct {
-	Type string `json:"type"`
-	Name string `json:"name,omitempty"`
+	Type     string   `json:"type"`
+	Name     string   `json:"name,omitempty"`
+	Weight   *float64 `json:"weight,omitempty"`   // share of the score; default 1
+	Required bool     `json:"required,omitempty"` // a failure sets the score to 0
+}
+
+// checkBase validates the fields common to every evaluator spec.
+func (b base) checkBase() error {
+	if b.Weight != nil && *b.Weight <= 0 {
+		return fmt.Errorf("weight must be > 0, got %v", *b.Weight)
+	}
+	return nil
 }
 
 // result builds a Result named after Name, or Type when Name is empty.
@@ -36,12 +73,17 @@ func (b base) result(passed bool, detail string) Result {
 	if name == "" {
 		name = b.Type
 	}
-	return Result{Name: name, Type: b.Type, Passed: passed, Detail: detail}
+	w := 1.0
+	if b.Weight != nil {
+		w = *b.Weight
+	}
+	return Result{Name: name, Type: b.Type, Passed: passed, Detail: detail, Weight: w, Required: b.Required}
 }
 
 // config is an Evaluator that decodes from a JSON spec and validates itself.
 type config interface {
 	Evaluator
+	checkBase() error
 	// init validates the decoded parameters and precomputes derived state.
 	init() error
 }
@@ -89,6 +131,9 @@ func Parse(raw json.RawMessage) (Evaluator, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(cfg); err != nil {
+		return nil, fmt.Errorf("evaluator: %s: %w", head.Type, err)
+	}
+	if err := cfg.checkBase(); err != nil {
 		return nil, fmt.Errorf("evaluator: %s: %w", head.Type, err)
 	}
 	if err := cfg.init(); err != nil {

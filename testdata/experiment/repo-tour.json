@@ -11,33 +11,33 @@
     {
       "id": "go-version",
       "prompt": "Which Go version does this module require? Answer with the version number only.",
-      "evaluators": [ { "type": "exact", "value": "1.27.4" } ]
+      "evaluators": [ { "type": "exact", "value": "1.27.4", "required": true } ]
     },
     {
       "id": "has-license",
       "prompt": "Does this repository contain a LICENSE file? Answer yes or no.",
-      "evaluators": [ { "type": "yes_no", "expected": "yes" } ]
+      "evaluators": [ { "type": "yes_no", "expected": "yes", "required": true } ]
     },
     {
       "id": "count-exported",
       "prompt": "How many exported functions does util/strings.go define? Answer with the number only.",
-      "evaluators": [ { "type": "exact", "value": "3" } ]
+      "evaluators": [ { "type": "exact", "value": "3", "required": true } ]
     },
     {
       "id": "find-bug",
       "prompt": "One function in util/strings.go panics when called with an empty string. Which one? Answer with the function name only.",
-      "evaluators": [ { "type": "regex", "pattern": "^\\W*Last\\W*$" } ]
+      "evaluators": [ { "type": "regex", "pattern": "^\\W*Last\\W*$", "required": true } ]
     },
     {
       "id": "program-output",
       "prompt": "What does `go run .` print when run with no arguments? Answer with the exact output only.",
-      "evaluators": [ { "type": "exact", "value": "HELLO, WORLD!" } ]
+      "evaluators": [ { "type": "exact", "value": "HELLO, WORLD!", "required": true } ]
     },
     {
       "id": "no-tools",
       "prompt": "What is 17 multiplied by 23? Answer with the number only.",
       "evaluators": [
-        { "type": "exact", "value": "391" },
+        { "type": "exact", "value": "391", "required": true },
         { "type": "max_tool_calls", "name": "no-tools-needed", "max": 0 }
       ]
     },
@@ -45,8 +45,8 @@
       "id": "use-skill",
       "prompt": "Give me a greeting. Use the skill you have available for greetings and answer with the greeting only.",
       "evaluators": [
-        { "type": "skill_used", "skill": "greeter" },
-        { "type": "contains", "value": "Ahoy, matey" }
+        { "type": "skill_used", "skill": "greeter", "required": true },
+        { "type": "contains", "value": "Ahoy, matey", "required": true }
       ]
     }
   ]

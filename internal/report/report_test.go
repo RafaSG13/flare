@@ -94,7 +94,7 @@ func TestRankingAndComparison(t *testing.T) {
 	if f := findKind(r, "cost-gap", "full-slow", ""); f == nil || f.Severity != report.Medium || !strings.Contains(f.Message, "50% more tokens than \"full\"") {
 		t.Errorf("cost-gap finding %+v, want medium: 50%% more tokens than full", f)
 	}
-	if f := findKind(r, "quality-tradeoff", "cheap", ""); f == nil || !strings.Contains(f.Message, "67% fewer tokens") || !strings.Contains(f.Message, "passes 1 of 2 samples instead of 2 of 2") {
+	if f := findKind(r, "quality-tradeoff", "cheap", ""); f == nil || !strings.Contains(f.Message, "67% fewer tokens") || !strings.Contains(f.Message, "scores 0.50 instead of 1.00 (1 of 2 samples passed against 2 of 2)") {
 		t.Errorf("quality-tradeoff finding %+v", f)
 	}
 	if got := r.Matrix[1].Cells; got[2].Passed != 0 || got[2].Samples != 1 || got[0].Passed != 1 {
@@ -245,8 +245,8 @@ func TestRender(t *testing.T) {
 		}
 	}
 
-	if !regexp.MustCompile(`(?m)^  go-version +1/2 +1/2 1E$`).MatchString(text.String()) {
-		t.Errorf("text has no case row 'go-version 1/2 1/2 1E':\n%s", text.String())
+	if !regexp.MustCompile(`(?m)^  go-version +0\.50 \(1/2\) +0\.50 \(1/2\) 1E$`).MatchString(text.String()) {
+		t.Errorf("text has no case row 'go-version 0.50 (1/2) 0.50 (1/2) 1E':\n%s", text.String())
 	}
 	if strings.Contains(text.String(), "0% more time") {
 		t.Errorf("text mentions a negligible time gap:\n%s", text.String())
@@ -256,7 +256,7 @@ func TestRender(t *testing.T) {
 	if err := r.WriteMarkdown(&md); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 1/2 |", "| go-version | 1/2 | 1/2 1E |", "- **high** claude-code haiku/low:"} {
+	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 0.50 | 1/2 |", "| go-version | 0.50 (1/2) | 0.50 (1/2) 1E |", "- **high** claude-code haiku/low:"} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("markdown missing %q:\n%s", want, md.String())
 		}
@@ -274,5 +274,34 @@ func TestNoCostGapFindingForNearlyEqualConfigs(t *testing.T) {
 	}
 	if f := findKind(r, "cost-gap", "b", ""); f != nil {
 		t.Errorf("cost-gap %+v for a 2%% difference, want none", f)
+	}
+}
+
+// withResults sets the evaluator results of a sample.
+func withResults(rs ...evaluator.Result) func(*report.Sample) {
+	return func(s *report.Sample) { s.Case.Results = rs }
+}
+
+func TestRankingUsesPartialCredit(t *testing.T) {
+	ok := evaluator.Result{Name: "a", Passed: true}
+	bad := evaluator.Result{Name: "b", Passed: false}
+	// "close" fails every sample but gets 1 of 2 evaluators right each time;
+	// "far" fails every sample on a required evaluator, so its score is 0.
+	closeCfg := config("close", "e",
+		sample("c1", 1, runlog.StatusFail, 1000, withResults(ok, bad)),
+		sample("c1", 2, runlog.StatusFail, 1000, withResults(ok, bad)))
+	req := evaluator.Result{Name: "r", Passed: false, Required: true}
+	farCfg := config("far", "e",
+		sample("c1", 1, runlog.StatusFail, 500, withResults(ok, req)),
+		sample("c1", 2, runlog.StatusFail, 500, withResults(ok, req)))
+	r, err := report.Build([]report.Config{farCfg, closeCfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Configs[0].Label != "close" || r.Configs[0].Score != 0.5 || r.Configs[1].Score != 0 {
+		t.Errorf("ranking %+v, want close (0.5) before far (0) despite far using fewer tokens", r.Configs)
+	}
+	if r.Configs[0].PassRate != 0 {
+		t.Errorf("pass rate %v, want 0: partial credit must not turn a failure into a pass", r.Configs[0].PassRate)
 	}
 }

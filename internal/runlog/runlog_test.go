@@ -58,3 +58,22 @@ func TestLoadErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCaseScore(t *testing.T) {
+	res := []evaluator.Result{{Passed: true, Weight: 1}, {Passed: false, Weight: 1}}
+	tests := []struct {
+		name string
+		c    runlog.Case
+		want float64
+	}{
+		{"error", runlog.Case{Status: runlog.StatusError, Results: res}, 0},
+		{"partial", runlog.Case{Status: runlog.StatusFail, Results: res}, 0.5},
+		{"pass without results", runlog.Case{Status: runlog.StatusPass}, 1},
+		{"fail without results", runlog.Case{Status: runlog.StatusFail}, 0},
+	}
+	for _, tt := range tests {
+		if got := tt.c.Score(); got != tt.want {
+			t.Errorf("%s: Score = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

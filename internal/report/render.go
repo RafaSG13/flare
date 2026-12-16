@@ -16,16 +16,16 @@ func (r Report) WriteText(w io.Writer) error {
 		fmt.Fprintf(&sb, "warning: %s\n", wn)
 	}
 
-	sb.WriteString("\nRanking (best first: pass rate, then fewer errors, tokens, time)\n")
+	sb.WriteString("\nRanking (best first: score, then pass rate, fewer errors, tokens, time)\n")
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  #\tconfiguration\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share")
+	fmt.Fprintln(tw, "  #\tconfiguration\tscore\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share")
 	for _, s := range r.Configs {
-		fmt.Fprintf(tw, "  %d\t%s\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Passed, s.Samples, s.Errors,
+		fmt.Fprintf(tw, "  %d\t%s\t%.2f\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Score, s.Passed, s.Samples, s.Errors,
 			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
 	}
 	tw.Flush()
 
-	sb.WriteString("\nCases (passed/samples; E = errors)\n")
+	sb.WriteString("\nCases (mean score, passed/samples; E = errors)\n")
 	tw = tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
 	head := "  case"
 	for _, s := range r.Configs {
@@ -60,13 +60,13 @@ func (r Report) WriteMarkdown(w io.Writer) error {
 		fmt.Fprintf(&sb, "\n> warning: %s\n", wn)
 	}
 
-	sb.WriteString("\n## Ranking\n\n| # | configuration | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+	sb.WriteString("\n## Ranking\n\n| # | configuration | score | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range r.Configs {
-		fmt.Fprintf(&sb, "| %d | %s | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Passed, s.Samples, s.Errors,
+		fmt.Fprintf(&sb, "| %d | %s | %.2f | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Score, s.Passed, s.Samples, s.Errors,
 			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
 	}
 
-	sb.WriteString("\n## Cases\n\n| case |")
+	sb.WriteString("\n## Cases (mean score, passed/samples)\n\n| case |")
 	for _, s := range r.Configs {
 		sb.WriteString(" " + s.Label + " |")
 	}
@@ -105,7 +105,7 @@ func findingText(f Finding) string {
 }
 
 func cell(c Cell) string {
-	s := fmt.Sprintf("%d/%d", c.Passed, c.Samples)
+	s := fmt.Sprintf("%.2f (%d/%d)", c.Score, c.Passed, c.Samples)
 	if c.Errors > 0 {
 		s += fmt.Sprintf(" %dE", c.Errors)
 	}

@@ -174,3 +174,51 @@ func TestTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestScore(t *testing.T) {
+	pass := func(w float64) evaluator.Result { return evaluator.Result{Passed: true, Weight: w} }
+	fail := func(w float64) evaluator.Result { return evaluator.Result{Passed: false, Weight: w} }
+	failReq := evaluator.Result{Passed: false, Weight: 1, Required: true}
+	tests := []struct {
+		name string
+		in   []evaluator.Result
+		want float64
+	}{
+		{"no results", nil, 0},
+		{"all pass", []evaluator.Result{pass(1), pass(1)}, 1},
+		{"unweighted half", []evaluator.Result{pass(1), fail(1)}, 0.5},
+		{"zero weight counts as 1 (old manifests)", []evaluator.Result{pass(0), fail(0)}, 0.5},
+		{"weights", []evaluator.Result{pass(3), fail(1)}, 0.75},
+		{"required failure zeroes the score", []evaluator.Result{pass(5), failReq}, 0},
+		{"required pass keeps the weighted score", []evaluator.Result{{Passed: true, Weight: 1, Required: true}, fail(1)}, 0.5},
+	}
+	for _, tt := range tests {
+		if got := evaluator.Score(tt.in); got != tt.want {
+			t.Errorf("%s: Score = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestWeightAndRequiredReachTheResult(t *testing.T) {
+	ev, err := evaluator.Parse(json.RawMessage(`{"type":"contains","value":"x","weight":2.5,"required":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := ev.Evaluate(withOutput("y"))
+	if r.Weight != 2.5 || !r.Required || r.Passed {
+		t.Errorf("result %+v, want weight 2.5, required, failed", r)
+	}
+	ev, _ = evaluator.Parse(json.RawMessage(`{"type":"contains","value":"x"}`))
+	if r := ev.Evaluate(withOutput("x")); r.Weight != 1 || r.Required {
+		t.Errorf("default result %+v, want weight 1, not required", r)
+	}
+}
+
+func TestWeightMustBePositive(t *testing.T) {
+	for _, w := range []string{"0", "-1"} {
+		_, err := evaluator.Parse(json.RawMessage(`{"type":"no_tool_errors","weight":` + w + `}`))
+		if err == nil || !strings.Contains(err.Error(), "weight must be > 0") {
+			t.Errorf("weight %s: err = %v, want weight must be > 0", w, err)
+		}
+	}
+}

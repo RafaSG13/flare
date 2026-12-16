@@ -33,7 +33,8 @@ type Case struct {
 // CaseResult is the outcome of every evaluator of a case on one trace.
 type CaseResult struct {
 	CaseID  string             `json:"case_id"`
-	Passed  bool               `json:"passed"`
+	Passed  bool               `json:"passed"` // every evaluator passed
+	Score   float64            `json:"score"`  // in [0, 1], see evaluator.Score
 	Results []evaluator.Result `json:"results"`
 }
 
@@ -149,5 +150,6 @@ func (c Case) Evaluate(t trace.Trace) CaseResult {
 		}
 		res.Results = append(res.Results, r)
 	}
+	res.Score = evaluator.Score(res.Results)
 	return res
 }
