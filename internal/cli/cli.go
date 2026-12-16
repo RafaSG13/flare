@@ -19,6 +19,9 @@ commands:
   validate  <experiment.json>                          check an experiment file
   evaluate  -trace <trace.json> [-case <id>] <experiment.json>
                                                      evaluate one trace against its case
+  run       -harness <name> [flags] <experiment.json>  run every case through a harness
+                                                     (claude-code, omp, pi), then evaluate
+  convert   -harness <name> [-case <id>] <raw.jsonl>   convert a raw harness stream to a trace
 
 flags:
   --version print the version
@@ -43,6 +46,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runValidate(args[1:], stdout, stderr)
 	case "evaluate":
 		return runEvaluate(args[1:], stdout, stderr)
+	case "run":
+		return runRun(args[1:], stdout, stderr)
+	case "convert":
+		return runConvert(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError
