@@ -65,7 +65,7 @@ func TestRunPass(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("exit %d, stdout %q stderr %q", code, stdout.String(), stderr.String())
 	}
-	for _, want := range []string{"run: harness omp, 1 cases x 1 samples", "case go-version: PASS (2/2 passed) in ", "summary: 1/1 samples passed, 0 failed, 0 errors (omp haiku/low)"} {
+	for _, want := range []string{"run: harness omp, 1 cases x 1 samples", "case go-version: PASS (2/2 passed, score 1.00) in ", "summary: 1/1 samples passed, 0 failed, 0 errors (omp haiku/low)"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("stdout missing %q:\n%s", want, stdout.String())
 		}

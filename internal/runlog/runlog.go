@@ -32,7 +32,7 @@ type Manifest struct {
 	Args        []string  `json:"args,omitempty"` // extra harness arguments
 	Proxy       bool      `json:"proxy"`
 	Started     time.Time `json:"started"`
-	Samples     int       `json:"samples"` // runs per case
+	Samples     int       `json:"samples"` // highest sample number of any case
 	Cases       []Case    `json:"cases"`
 }
 
@@ -49,6 +49,30 @@ type Case struct {
 	Raw        string             `json:"raw,omitempty"`
 	Requests   string             `json:"requests,omitempty"`
 	Metrics    string             `json:"metrics,omitempty"`
+}
+
+// Score grades the sample in [0, 1]: 0 when the run errored, the evaluators'
+// score otherwise. A finished sample without recorded results scores 1 when it
+// passed and 0 when it failed.
+func (c Case) Score() float64 {
+	switch {
+	case c.Status == StatusError:
+		return 0
+	case len(c.Results) > 0:
+		return evaluator.Score(c.Results)
+	case c.Status == StatusPass:
+		return 1
+	}
+	return 0
+}
+
+// Scores returns the score of every sample, grouped by case id.
+func (m Manifest) Scores() map[string][]float64 {
+	out := map[string][]float64{}
+	for _, c := range m.Cases {
+		out[c.ID] = append(out[c.ID], c.Score())
+	}
+	return out
 }
 
 // Load decodes and validates a manifest. On error it returns the zero value.

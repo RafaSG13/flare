@@ -238,7 +238,7 @@ func apiShare(s Summary) []Finding {
 		"only %.0f%% of the run time is spent waiting for the model API: the rest is tool execution and harness overhead, so a faster model will not help much", *s.APIShare*100)}}
 }
 
-// comparison reports the cost gap among configurations that tie on pass rate,
+// comparison reports the cost gap among configurations that tie on score,
 // and cheaper configurations that give up quality.
 func comparison(sums []Summary) []Finding {
 	if len(sums) < 2 {
@@ -248,14 +248,14 @@ func comparison(sums []Summary) []Finding {
 	var out []Finding
 	for _, o := range sums[1:] {
 		switch {
-		case o.PassRate == best.PassRate && best.Tokens != nil && o.Tokens != nil && *best.Tokens > 0:
+		case sameScore(o.Score, best.Score) && best.Tokens != nil && o.Tokens != nil && *best.Tokens > 0:
 			gap := *o.Tokens / *best.Tokens - 1
 			sev := Low
 			if gap >= costGapMedium {
 				sev = Medium
 			}
 			if gap >= costGapMin {
-				msg := fmt.Sprintf("%.0f%% more tokens than %q for the same pass rate (%s vs %s per sample)", gap*100, best.Label, count(*o.Tokens), count(*best.Tokens))
+				msg := fmt.Sprintf("%.0f%% more tokens than %q for the same score (%s vs %s per sample)", gap*100, best.Label, count(*o.Tokens), count(*best.Tokens))
 				if best.DurationMs != nil && o.DurationMs != nil && *best.DurationMs > 0 {
 					if d := (*o.DurationMs / *best.DurationMs - 1) * 100; abs(d) >= 5 {
 						msg += fmt.Sprintf(" and %.0f%% %s time", abs(d), moreLess(*o.DurationMs, *best.DurationMs))
@@ -263,10 +263,10 @@ func comparison(sums []Summary) []Finding {
 				}
 				out = append(out, Finding{sev, "cost-gap", o.Label, "", msg})
 			}
-		case o.PassRate < best.PassRate && best.Tokens != nil && o.Tokens != nil && *o.Tokens < *best.Tokens:
+		case o.Score < best.Score && best.Tokens != nil && o.Tokens != nil && *o.Tokens < *best.Tokens:
 			out = append(out, Finding{Low, "quality-tradeoff", o.Label, "", fmt.Sprintf(
-				"uses %.0f%% fewer tokens than %q but passes %d of %d samples instead of %d of %d",
-				(1 - *o.Tokens / *best.Tokens)*100, best.Label, o.Passed, o.Samples, best.Passed, best.Samples)})
+				"uses %.0f%% fewer tokens than %q but scores %.2f instead of %.2f (%d of %d samples passed against %d of %d)",
+				(1 - *o.Tokens / *best.Tokens)*100, best.Label, o.Score, best.Score, o.Passed, o.Samples, best.Passed, best.Samples)})
 		}
 	}
 	return out

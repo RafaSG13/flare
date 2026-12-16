@@ -31,8 +31,8 @@ func TestRun(t *testing.T) {
 		{"validate invalid", []string{"validate", invalid}, cli.ExitError, "", "duplicate id"},
 		{"validate no file arg", []string{"validate"}, cli.ExitError, "", "flare: validate: want 1 experiment file"},
 		{"validate missing file", []string{"validate", "nope.json"}, cli.ExitError, "", "flare: open nope.json"},
-		{"evaluate pass", []string{"evaluate", "-trace", passFile, repoQA}, cli.ExitOK, "case go-version: PASS (4/4 passed)", ""},
-		{"evaluate fail", []string{"evaluate", "-trace", failFile, repoQA}, cli.ExitFail, "case go-version: FAIL (1/4 passed)", ""},
+		{"evaluate pass", []string{"evaluate", "-trace", passFile, repoQA}, cli.ExitOK, "case go-version: PASS (4/4 passed, score 1.00)", ""},
+		{"evaluate fail", []string{"evaluate", "-trace", failFile, repoQA}, cli.ExitFail, "case go-version: FAIL (1/4 passed, score 0.25)", ""},
 		{"evaluate -case override", []string{"evaluate", "-case", "has-license", "-trace", passFile, repoQA}, cli.ExitFail, "case has-license: FAIL", ""},
 		{"evaluate missing case", []string{"evaluate", "-case", "missing", "-trace", passFile, repoQA}, cli.ExitError, "", `has no case "missing"`},
 		{"evaluate no -trace", []string{"evaluate", repoQA}, cli.ExitError, "", "flare: evaluate: -trace is required"},
@@ -60,7 +60,7 @@ func TestEvaluateReportLines(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	cli.Run([]string{"evaluate", "-trace", failFile, repoQA}, &stdout, &stderr)
 	want := []string{
-		"case go-version: FAIL (1/4 passed)",
+		"case go-version: FAIL (1/4 passed, score 0.25)",
 		"  PASS  max_tool_calls    1 tool calls (max 10)",
 		"  FAIL  no_tool_errors    1 tool errors (first: Bash)",
 		`  FAIL  contains          output does not contain "1.27.4"`,

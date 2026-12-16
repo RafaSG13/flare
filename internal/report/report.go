@@ -3,6 +3,7 @@ package report
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 
 	"github.com/RafaSG13/flare/internal/metrics"
@@ -45,6 +46,7 @@ type Summary struct {
 	Passed        int      `json:"passed"`
 	Failed        int      `json:"failed"`
 	Errors        int      `json:"errors"`
+	Score         float64  `json:"score"`     // mean over cases of the mean sample score, in [0, 1]; errors score 0
 	PassRate      float64  `json:"pass_rate"` // Passed / Samples; errors count as not passed
 	ToolCalls     float64  `json:"tool_calls_mean"`
 	ToolErrorRate float64  `json:"tool_error_rate"` // failed calls / all calls
@@ -64,9 +66,10 @@ type CaseRow struct {
 
 // Cell is one configuration's samples of one case.
 type Cell struct {
-	Samples int `json:"samples"`
-	Passed  int `json:"passed"`
-	Errors  int `json:"errors"`
+	Samples int     `json:"samples"`
+	Passed  int     `json:"passed"`
+	Errors  int     `json:"errors"`
+	Score   float64 `json:"score"` // mean sample score
 }
 
 // Build compares cfgs. All must come from the same experiment. Only cases
@@ -130,17 +133,22 @@ func Build(cfgs []Config) (Report, error) {
 		row := CaseRow{Case: id}
 		for _, ss := range rankedSamples {
 			var cell Cell
+			var scoreSum float64
 			for _, s := range ss {
 				if s.Case.ID != id {
 					continue
 				}
 				cell.Samples++
+				scoreSum += s.Case.Score()
 				switch s.Case.Status {
 				case runlog.StatusPass:
 					cell.Passed++
 				case runlog.StatusError:
 					cell.Errors++
 				}
+			}
+			if cell.Samples > 0 {
+				cell.Score = scoreSum / float64(cell.Samples)
 			}
 			row.Cells = append(row.Cells, cell)
 		}
@@ -202,7 +210,10 @@ func summarize(label string, m runlog.Manifest, samples []Sample) Summary {
 	var tokens, out, dur, p95 []float64
 	var apiMs, apiRunMs float64
 	finished := 0
+	caseSum, caseN := map[string]float64{}, map[string]int{}
 	for _, smp := range samples {
+		caseSum[smp.Case.ID] += smp.Case.Score()
+		caseN[smp.Case.ID]++
 		switch smp.Case.Status {
 		case runlog.StatusPass:
 			s.Passed++
@@ -237,6 +248,12 @@ func summarize(label string, m runlog.Manifest, samples []Sample) Summary {
 			}
 		}
 	}
+	for id, n := range caseN {
+		s.Score += caseSum[id] / float64(n)
+	}
+	if len(caseN) > 0 {
+		s.Score /= float64(len(caseN))
+	}
 	if s.Samples > 0 {
 		s.PassRate = float64(s.Passed) / float64(s.Samples)
 	}
@@ -266,9 +283,13 @@ func mean(xs []float64) *float64 {
 	return &m
 }
 
-// better orders configurations: higher pass rate, then fewer errors, then
-// fewer tokens, then less time. Unknown values rank after known ones.
+// better orders configurations: higher score, then higher pass rate, then
+// fewer errors, then fewer tokens, then less time. Unknown values rank after
+// known ones.
 func better(a, b Summary) bool {
+	if !sameScore(a.Score, b.Score) {
+		return a.Score > b.Score
+	}
 	if a.PassRate != b.PassRate {
 		return a.PassRate > b.PassRate
 	}
@@ -300,3 +321,6 @@ func cmpPtr(a, b *float64) int {
 	}
 	return 0
 }
+
+// sameScore reports whether two scores are equal up to rounding.
+func sameScore(a, b float64) bool { return math.Abs(a-b) < 1e-9 }

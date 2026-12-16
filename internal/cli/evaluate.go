@@ -68,7 +68,7 @@ func printCase(w io.Writer, res experiment.CaseResult, suffix string) {
 			passed++
 		}
 	}
-	fmt.Fprintf(w, "case %s: %s (%d/%d passed)%s\n", res.CaseID, status(res.Passed), passed, len(res.Results), suffix)
+	fmt.Fprintf(w, "case %s: %s (%d/%d passed, score %.2f)%s\n", res.CaseID, status(res.Passed), passed, len(res.Results), res.Score, suffix)
 	for _, r := range res.Results {
 		fmt.Fprintf(w, "  %-4s  %-16s  %s\n", status(r.Passed), r.Name, r.Detail)
 	}
