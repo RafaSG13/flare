@@ -244,3 +244,16 @@ func TestCommandProxy(t *testing.T) {
 		t.Errorf("pi without proxy: env %v files %v, want none", c.Env, c.Files)
 	}
 }
+
+func TestClaudeIgnoresSystemEventsWithStringMessage(t *testing.T) {
+	in := `{"type":"system","subtype":"permission_denied","message":"A nested command can't be checked before it runs"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"done"}`
+	tr, err := mustGet(t, "claude-code").Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if tr.Output != "done" || len(tr.Steps) != 1 {
+		t.Errorf("got %+v, want one text step and output done", tr)
+	}
+}
