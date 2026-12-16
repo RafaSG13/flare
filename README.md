@@ -69,21 +69,45 @@ Run the same experiment under each configuration you want to compare, several sa
 ```
 
 ```
-Ranking (best first: pass rate, then fewer errors, tokens, time)
-  #  configuration          passed  errors  tool calls  tool fail  tokens  out tokens  time  API p95  API share
-  1  omp haiku/low          3/3     0       1.0         0%         39.9k   56          1.5s  594ms    75%
-  2  claude-code haiku/low  3/3     0       1.0         0%         49.4k   135         5s    1.3s     47%
+Ranking (best first: score, then pass rate, fewer errors, tokens, time)
+  #  configuration          score  95% interval  passed  errors  tool calls  tool fail  tokens  ...
+  1  omp haiku/low          1.00   1.00 to 1.00  3/3     0       1.0         0%         39.9k   ...
+  2  claude-code haiku/low  1.00   1.00 to 1.00  3/3     0       1.0         0%         49.4k   ...
+
+Is the ranking real? (score of the leader minus each other configuration; 95% bootstrap interval over samples, cases taken as fixed)
+  omp haiku/low vs claude-code haiku/low: +0.00 (+0.00 to +0.00), equivalent (inside the 0.03 margin)
 
 What to optimize
   [low] claude-code haiku/low: only 47% of the run time is spent waiting for the model API: ...
-  [low] claude-code haiku/low: 24% more tokens than "omp haiku/low" for the same pass rate (49.4k vs 39.9k per sample) and 221% more time
+  [low] claude-code haiku/low: 24% more tokens than "omp haiku/low" for the same score (49.4k vs 39.9k per sample) and 221% more time
 ```
 
 `testdata/experiment/repo-tour.json` is a ready-made experiment for this: seven small tasks (reading, counting, spotting a bug, following code across files, a question that needs no tools, and a skill) over the tiny Go module in `testdata/workdirs/mini-repo`, with evaluators that work on every harness. Three samples per case on each configuration take a few minutes.
 
-Every `flare run` leaves a `run.json` manifest in its output directory (configuration, outcome of each sample, evaluator results, file names); the report is built from those. A configuration is named after its harness, model and effort unless you pass `-label`. Only cases present in every run are compared. Configurations are ranked by pass rate (errors count as not passed), then fewer errors, fewer tokens, less time.
+Every `flare run` leaves a `run.json` manifest in its output directory (configuration, outcome of each sample, evaluator results, file names); the report is built from those. A configuration is named after its harness, model and effort unless you pass `-label`. Only cases present in every run are compared. Configurations are ranked by score (see below), then pass rate, fewer errors, fewer tokens, less time.
 
-The findings are rules with fixed thresholds, and each one quotes its evidence: failing evaluators, runs that did not finish, flaky cases (pass in some samples only), tools that fail often, tools that return very large outputs, cases that cost far more than the rest, cases with many tool calls, little time spent on the API, and the cost gap between configurations that tie on pass rate.
+The findings are rules with fixed thresholds, and each one quotes its evidence: failing evaluators, runs that did not finish, flaky cases (pass in some samples only), tools that fail often, tools that return very large outputs, cases that cost far more than the rest, cases with many tool calls, little time spent on the API, the cost gap between configurations that tie on score, and gaps to the leader that the data cannot tell from noise.
+
+### Scores and noise
+
+Each evaluator may carry `"weight"` (default 1) and `"required": true`. A sample's **score** is the weighted fraction of evaluators that passed, from 0 to 1 (1 is a ten), or 0 when a required evaluator failed or the run did not finish. A case's score is the mean over its samples; a configuration's, the mean over cases. Mark the evaluators that decide whether the answer is right as `required`, and leave hygiene checks (`no_tool_errors`, `max_tool_calls`) as weighted: a correct answer reached clumsily scores below 1, a wrong one scores 0. A continuous score also needs fewer samples than pass/fail for the same precision.
+
+Runs are noisy, so the report gives each score a 95% bootstrap interval and compares every configuration with the leader case by case (the difficulty of a case cancels out). A gap is *better*, *worse*, *equivalent* (inside a 0.03 margin) or *inconclusive*, and an inconclusive gap says how many more samples per case would settle it. Intervals need at least 2 samples per case, treat the cases as fixed (they say how a configuration does on these cases, not on tasks in general) and are not corrected for stopping early.
+
+Samples cost money, so you do not have to guess `-n`:
+
+```sh
+# add samples to an existing run, same configuration
+./bin/flare run -harness omp -model haiku -effort low -out runs/omp -more -n 3 testdata/experiment/repo-tour.json
+
+# spend at most 40 samples, after 2 per case the rest go where scores are noisiest;
+# stop early once the score is known to within ±0.05 ...
+./bin/flare run -harness omp -model haiku -out runs/omp -budget 40 -target-ci 0.05 testdata/experiment/repo-tour.json
+# ... or once the gap to other runs is settled
+./bin/flare run -harness omp -model haiku -out runs/b -budget 40 -vs runs/a -vs runs/c testdata/experiment/repo-tour.json
+```
+
+With `-budget`, each extra sample goes to the case where it lowers the uncertainty of the score the most (allocation proportional to each case's standard deviation, with a smoothing term so a case that has passed twice is not frozen). Cases that always score the same stop consuming samples.
 
 ### Metrics
 
