@@ -1,0 +1,59 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"runtime/debug"
+)
+
+// Exit codes returned by Run and passed to os.Exit by main.
+const (
+	ExitOK    = 0 // success; every evaluator passed
+	ExitFail  = 1 // at least one evaluator failed
+	ExitError = 2 // usage, I/O or validation error
+)
+
+const usage = `usage: flare <command> [flags]
+
+commands:
+  validate  <experiment.json>                          check an experiment file
+  evaluate  -trace <trace.json> [-case <id>] <experiment.json>
+                                                     evaluate one trace against its case
+
+flags:
+  --version print the version
+`
+
+// Run executes the subcommand named by args[0] and returns the process exit
+// code. It never calls os.Exit; all I/O goes through the given streams.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return ExitError
+	}
+
+	switch args[0] {
+	case "--version":
+		fmt.Fprintln(stdout, version())
+		return ExitOK
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+		return ExitOK
+	case "validate":
+		return runValidate(args[1:], stdout, stderr)
+	case "evaluate":
+		return runEvaluate(args[1:], stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
+		return ExitError
+	}
+}
+
+// version returns the module version recorded by the Go toolchain: the tag
+// for `go install ...@vX.Y.Z`, "(devel)" for local builds.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
+}
