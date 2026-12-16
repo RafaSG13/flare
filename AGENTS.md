@@ -5,7 +5,7 @@ Flare is a Go CLI that evaluates and optimizes coding-agent harnesses (Claude Co
 
 **Status: iteration 1 (Experiment).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/cli` (`validate`, `evaluate`). Not implemented: Task, harness adapters, proxy, metrics, report. Do not assume they exist.
 
-`TUI-Benchmarks-WIP/` is an archived nested module (the previous benchmark-comparison Flare); do not modify or import it.
+The previous benchmark-comparison Flare (a `go test -bench` TUI) was removed from this repo; it only exists in git history. Do not reintroduce or import it.
 
 ## Architecture & Data Flow
 Strict dependency direction, never reversed:
@@ -40,7 +40,6 @@ make test    # go test -race ./...
 make build   # go fmt ./... then go build -o bin/flare ./cmd/flare
 make run     # go run ./cmd/flare
 ```
-Run `go ...` from the repo root: nested modules (`TUI-Benchmarks-WIP/`) are excluded from `./...`.
 
 ## Code Conventions
 - Standard Go naming and `go fmt`. Everything in English: code, comments, error messages.

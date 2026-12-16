@@ -38,4 +38,4 @@ Exit codes: `0` success, `1` an evaluator failed, `2` usage, I/O or validation e
 
 ## Archived code
 
-The previous benchmark-comparison version of Flare (a TUI for `go test -bench` results) lives in [`TUI-Benchmarks-WIP/`](TUI-Benchmarks-WIP/) as a nested Go module.
+The previous benchmark-comparison version of Flare (a TUI for `go test -bench` results) is no longer in this repository. It remains in the git history before the commit "remove the benchmark-comparison Flare code".
