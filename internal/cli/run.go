@@ -13,6 +13,7 @@ import (
 
 	"github.com/RafaSG13/flare/internal/experiment"
 	"github.com/RafaSG13/flare/internal/harness"
+	"github.com/RafaSG13/flare/internal/proxy"
 	"github.com/RafaSG13/flare/internal/task"
 	"github.com/RafaSG13/flare/internal/trace"
 )
@@ -33,6 +34,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	bin := fs.String("bin", "", "harness executable (default: the harness name on PATH)")
 	var extra stringList
 	fs.Var(&extra, "arg", "extra argument for the harness, repeatable")
+	useProxy := fs.Bool("proxy", true, "route the harness's model API traffic through a capture proxy (latencies and raw requests)")
+	upstream := fs.String("upstream", "https://api.anthropic.com", "model API the capture proxy forwards to")
 	caseID := fs.String("case", "", "run only this case (default: all)")
 	out := fs.String("out", "", "directory for traces (default: .flare/runs/<timestamp>-<harness>)")
 	timeout := fs.Duration("timeout", 10*time.Minute, "time limit per case")
@@ -87,13 +90,22 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		if template != "" && !filepath.IsAbs(template) {
 			template = filepath.Join(filepath.Dir(expPath), template)
 		}
+		spec := task.Spec{CaseID: c.ID, Prompt: c.Prompt, Template: template}
+		if *useProxy {
+			spec.Upstream = *upstream
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
-		res, err := task.Run(ctx, h, cfg, task.Spec{CaseID: c.ID, Prompt: c.Prompt, Template: template}, task.ExecOS)
+		res, err := task.Run(ctx, h, cfg, spec, task.ExecOS)
 		cancel()
 
 		base := filepath.Join(outDir, fileName(c.ID))
 		if len(res.Raw) > 0 {
 			if werr := os.WriteFile(base+".raw.jsonl", res.Raw, 0o644); werr != nil {
+				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
+			}
+		}
+		if len(res.Requests) > 0 {
+			if werr := writeRequests(base+".requests.jsonl", res.Requests); werr != nil {
 				fmt.Fprintf(stderr, "flare: run: %v\n", werr)
 			}
 		}
@@ -108,7 +120,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 			continue
 		}
 		cr := c.Evaluate(res.Trace)
-		printCase(stdout, cr, fmt.Sprintf(" in %s", res.Duration.Round(100*time.Millisecond)))
+		printCase(stdout, cr, runSuffix(res))
 		if !cr.Passed {
 			failed++
 		}
@@ -122,6 +134,35 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return ExitFail
 	}
 	return ExitOK
+}
+
+// runSuffix describes a finished run: wall time and, when captured, the API
+// requests and the time spent waiting on them.
+func runSuffix(res task.Result) string {
+	s := fmt.Sprintf(" in %s", res.Duration.Round(100*time.Millisecond))
+	if n := len(res.Requests); n > 0 {
+		var api float64
+		for _, r := range res.Requests {
+			api += r.DurationMs
+		}
+		s += fmt.Sprintf(", %d requests (%s in the API)", n, (time.Duration(api * float64(time.Millisecond))).Round(100*time.Millisecond))
+	}
+	return s
+}
+
+func writeRequests(path string, recs []proxy.Record) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	for _, r := range recs {
+		if err := enc.Encode(r); err != nil {
+			f.Close()
+			return err
+		}
+	}
+	return f.Close()
 }
 
 // fileName makes a case id safe to use as a file name.
