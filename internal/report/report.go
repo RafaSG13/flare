@@ -61,6 +61,11 @@ type Summary struct {
 	DurationMs    *float64 `json:"duration_ms_mean,omitempty"`
 	APIP95Ms      *float64 `json:"api_p95_ms_mean,omitempty"`
 	APIShare      *float64 `json:"api_share,omitempty"` // API time / run time
+	// ContextTokens is the mean prompt size of the first API request: what
+	// the harness spends before the task starts. Nil without the proxy.
+	ContextTokens *float64 `json:"context_tokens_mean,omitempty"`
+	Skills        *float64 `json:"skills_advertised_mean,omitempty"`
+	Redundant     float64  `json:"redundant_calls_mean"` // identical repeated tool calls per finished sample
 }
 
 // CaseRow is the outcome of one case in every configuration, in the order of
@@ -236,8 +241,8 @@ func commonCases(cfgs []Config) (common, dropped []string) {
 
 func summarize(label string, m runlog.Manifest, samples []Sample) Summary {
 	s := Summary{Label: label, Harness: m.Harness, Model: m.Model, Effort: m.Effort, Samples: len(samples)}
-	var calls, toolErrs int
-	var tokens, out, dur, p95 []float64
+	var calls, toolErrs, redundant int
+	var tokens, out, dur, p95, ctx, skills []float64
 	var apiMs, apiRunMs float64
 	finished := 0
 	caseSum, caseN := map[string]float64{}, map[string]int{}
@@ -259,6 +264,13 @@ func summarize(label string, m runlog.Manifest, samples []Sample) Summary {
 		finished++
 		calls += mt.Tools.Calls
 		toolErrs += mt.Tools.Errors
+		redundant += mt.Tools.Redundant
+		if c := mt.Context; c != nil {
+			skills = append(skills, float64(len(c.Skills)))
+			if c.Tokens != nil {
+				ctx = append(ctx, float64(*c.Tokens))
+			}
+		}
 		if mt.Tokens != nil {
 			tokens = append(tokens, float64(mt.Tokens.Total))
 			out = append(out, float64(mt.Tokens.Output))
@@ -289,11 +301,13 @@ func summarize(label string, m runlog.Manifest, samples []Sample) Summary {
 	}
 	if finished > 0 {
 		s.ToolCalls = float64(calls) / float64(finished)
+		s.Redundant = float64(redundant) / float64(finished)
 	}
 	if calls > 0 {
 		s.ToolErrorRate = float64(toolErrs) / float64(calls)
 	}
 	s.Tokens, s.OutputTokens, s.DurationMs, s.APIP95Ms = mean(tokens), mean(out), mean(dur), mean(p95)
+	s.ContextTokens, s.Skills = mean(ctx), mean(skills)
 	if apiRunMs > 0 {
 		share := apiMs / apiRunMs
 		s.APIShare = &share

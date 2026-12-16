@@ -20,10 +20,10 @@ func (r Report) WriteText(w io.Writer) error {
 
 	sb.WriteString("\nRanking (best first: score, then pass rate, fewer errors, tokens, time)\n")
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  #\tconfiguration\tscore\t95% interval\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share")
+	fmt.Fprintln(tw, "  #\tconfiguration\tscore\t95% interval\tpassed\terrors\ttool calls\ttool fail\ttokens\tout tokens\ttime\tAPI p95\tAPI share\tcontext")
 	for _, s := range r.Configs {
-		fmt.Fprintf(tw, "  %d\t%s\t%.2f\t%s\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
-			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
+		fmt.Fprintf(tw, "  %d\t%s\t%.2f\t%s\t%d/%d\t%d\t%.1f\t%.0f%%\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
+			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare), num(s.ContextTokens))
 	}
 	tw.Flush()
 	writeComparisonsText(&sb, r.Comparisons)
@@ -63,10 +63,10 @@ func (r Report) WriteMarkdown(w io.Writer) error {
 		fmt.Fprintf(&sb, "\n> warning: %s\n", wn)
 	}
 
-	sb.WriteString("\n## Ranking\n\n| # | configuration | score | 95% interval | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	sb.WriteString("\n## Ranking\n\n| # | configuration | score | 95% interval | passed | errors | tool calls | tool fail | tokens | out tokens | time | API p95 | API share | context |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range r.Configs {
-		fmt.Fprintf(&sb, "| %d | %s | %.2f | %s | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
-			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare))
+		fmt.Fprintf(&sb, "| %d | %s | %.2f | %s | %d/%d | %d | %.1f | %.0f%% | %s | %s | %s | %s | %s | %s |\n", s.Rank, s.Label, s.Score, interval(s), s.Passed, s.Samples, s.Errors,
+			s.ToolCalls, s.ToolErrorRate*100, num(s.Tokens), num(s.OutputTokens), dur(s.DurationMs), dur(s.APIP95Ms), pct(s.APIShare), num(s.ContextTokens))
 	}
 	writeComparisonsMarkdown(&sb, r.Comparisons)
 

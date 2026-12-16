@@ -25,6 +25,8 @@ commands:
   metrics   [-json] <trace.json>...                    tool calls, tokens, sizes and latencies of traces
   report    [-format text|markdown|json] <run-dir>...  compare run directories of one experiment
   convert   -harness <name> [-case <id>] <raw.jsonl>   convert a raw harness stream to a trace
+  skills    [-json] <skills-dir|trace.json>...          find duplicated and overlapping skills
+                                                     (exit 1 when there are any)
 
 flags:
   --version print the version
@@ -57,6 +59,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runReport(args[1:], stdout, stderr)
 	case "convert":
 		return runConvert(args[1:], stdout, stderr)
+	case "skills":
+		return runSkills(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "flare: unknown command %q\n\n%s", args[0], usage)
 		return ExitError

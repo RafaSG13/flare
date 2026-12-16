@@ -29,6 +29,12 @@ const (
 	costGapMin            = 0.05 // smaller gaps are noise
 	costGapMedium         = 0.30
 	maxEvaluatorFindings  = 10
+	contextGapFactor      = 1.5 // context tokens vs the lightest configuration
+	manySkills            = 30  // advertised skills worth a mention
+	redundantMin          = 1.0 // repeated identical calls per sample of one case
+	divergentMinSamples   = 3   // finished samples of a case before its paths are compared
+	divergentMinCalls     = 2.0 // mean tool calls per sample of that case
+	maxOverlapsShown      = 3
 )
 
 // Finding is one observation about what to optimize, with its evidence in the
@@ -54,7 +60,13 @@ func findings(sums []Summary, samples [][]Sample, cases []string, comps []Compar
 		out = append(out, heavyCases(s, samples[i], cases)...)
 		out = append(out, manyCalls(s, samples[i], cases)...)
 		out = append(out, apiShare(s)...)
+		out = append(out, advertisedSkills(s, samples[i])...)
+		out = append(out, skillMix(s, samples[i], cases)...)
+		out = append(out, skillChoice(s, samples[i], cases)...)
+		out = append(out, redundantCalls(s, samples[i], cases)...)
+		out = append(out, divergentPaths(s, samples[i], cases)...)
 	}
+	out = append(out, contextGap(sums)...)
 	out = append(out, comparison(sums)...)
 	out = append(out, noise(comps)...)
 
