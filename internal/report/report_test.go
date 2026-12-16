@@ -419,7 +419,7 @@ func TestSkillAndHesitationFindings(t *testing.T) {
 		kind, config, caseID, severity, text string
 	}{
 		{"skill-duplicate", "crowded", "", report.Medium, `skill "greeter" is advertised 2 times`},
-		{"skill-overlap", "crowded", "", report.Medium, "1 pair of advertised skills have overlapping descriptions, so the model has to guess between them: greeter (loaded) / welcomer (loaded) (0.75, shared: greet, message, welcome; only greeter says: pirate; only welcomer says: nothing)"},
+		{"skill-overlap", "crowded", "", report.Medium, "1 pair of advertised skills has overlapping descriptions, so the model has to guess between them: greeter (loaded) / welcomer (loaded) (0.75, shared: greet, message, welcome; only greeter says: pirate; only welcomer says: nothing)"},
 		{"skill-mix", "crowded", "greet", report.Medium, "loads more than one skill in 1 of 3 samples (greeter + welcomer)"},
 		{"skill-choice", "crowded", "greet", report.Medium, "({greeter} in 1, {welcomer} in 1, {greeter, welcomer} in 1)"},
 		{"redundant-calls", "crowded", "read", report.Low, "repeats an identical tool call 1.0 times per sample"},
@@ -527,5 +527,23 @@ func TestDiffEvidence(t *testing.T) {
 	}
 	if _, err := report.Diff(base, config("x", "other", sample("a", 1, runlog.StatusPass, 1)), 0.03); err == nil {
 		t.Error("Diff across experiments: no error")
+	}
+}
+
+// Cases that run in different workdirs advertise different skills; each is
+// analyzed on its own, so the same skill in two cases is not a duplicate.
+func TestAdvertisedSkillsPerCase(t *testing.T) {
+	r, err := report.Build([]report.Config{config("c", "e",
+		sample("plain", 1, runlog.StatusPass, 1000, withContext(8000, greeter, pdf)),
+		sample("crowded", 1, runlog.StatusPass, 1000, withContext(8000, greeter, welcomer)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := findKind(r, "skill-duplicate", "c", ""); f != nil {
+		t.Errorf("duplicate across cases: %+v", f)
+	}
+	f := findKind(r, "skill-overlap", "c", "")
+	if f == nil || f.Severity != report.Low || !strings.Contains(f.Message, "greeter / welcomer") || !strings.HasSuffix(f.Message, "[in case crowded]") {
+		t.Errorf("overlap %+v, want a low finding for greeter / welcomer scoped to case crowded", f)
 	}
 }

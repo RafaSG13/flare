@@ -109,6 +109,84 @@ Samples cost money, so you do not have to guess `-n`:
 
 With `-budget`, each extra sample goes to the case where it lowers the uncertainty of the score the most (allocation proportional to each case's standard deviation, with a smoothing term so a case that has passed twice is not frozen). Cases that always score the same stop consuming samples.
 
+Two more limits keep the bill down:
+- `-max-tokens N` stops starting samples once the samples of that invocation have used N tokens. A sample that is already running finishes.
+- `-tag t` / `-exclude-tag t` run a subset of the cases. `repo-tour` tags its cases `train` (to tune on) and `holdout` (to confirm on).
+
+### Too much context, competing skills, hesitation
+
+A harness that advertises many skills, or skills that claim the same requests, makes the model guess. With the capture proxy on, every trace records the harness's preamble from the first API request:
+- system prompt size;
+- initial message size;
+- tool definitions;
+- the skills the harness advertises, read from Claude Code's skill list, omp's `<skills>` block or pi's `<available_skills>`;
+- the prompt tokens before the task starts.
+
+The report then looks for:
+
+| finding | evidence |
+|---|---|
+| `skill-overlap` | advertised skills whose descriptions share most of their content words (Jaccard >= 0.5, at least 3 words), with the words that set each apart; medium when a loaded skill is involved |
+| `skill-duplicate` | a skill name advertised twice: one copy shadows the other |
+| `skill-mix` | a sample that loaded more than one skill for one case |
+| `skill-choice` | samples of one case that loaded different skills: the model is unsure which applies |
+| `redundant-calls` | identical tool calls repeated within a sample |
+| `divergent-paths` | a different sequence of tools in every sample of a case |
+| `skills-advertised`, `context-gap` | 30 or more skills advertised; a preamble 1.5× that of the lightest configuration |
+
+`flare skills` runs the same overlap analysis on skill directories, or on the skills a trace's harness advertised. It exits 1 when it finds overlapping or duplicated skills:
+
+```sh
+./bin/flare skills ~/.claude/skills .claude/skills
+./bin/flare skills runs/cc/use-skill.1.trace.json
+```
+
+The overlap is lexical, so it flags candidates to read, not proven conflicts. `testdata/workdirs/crowded-skills` and the `use-skill-crowded` case of `repo-tour` show a real one: a pirate greeter next to a generic welcomer.
+
+### Decide on a change
+
+`flare compare <baseline-dir> <candidate-dir>` measures a candidate against a baseline on the same cases. It exits 0 to **adopt**, 1 to **reject** and 3 when it is **inconclusive**:
+
+| decision | when |
+|---|---|
+| adopt | the score is higher; or the score is the same within 0.03 and the candidate uses fewer tokens (a gap of 5% or more) |
+| reject | the score is lower; or there is no gain |
+| inconclusive | more samples are needed; the output says how many per case |
+
+It also prints the evidence for the next idea:
+- the per-sample means side by side;
+- the cases ordered by score change, with the evaluators that broke or got fixed;
+- the findings that appeared or disappeared.
+
+`-journal file.jsonl -note "hypothesis"` appends every decision to a log.
+
+```sh
+./bin/flare run -harness omp -model haiku -tag train -budget 30 -max-tokens 1500000 -label base -out runs/base testdata/experiment/repo-tour.json
+./bin/flare run -harness omp -model haiku -tag train -budget 30 -max-tokens 1500000 -vs runs/base -label no-skills -arg --no-skills -out runs/no-skills testdata/experiment/repo-tour.json
+./bin/flare compare -journal runs/journal.jsonl -note "skills cost more than they help" runs/base runs/no-skills
+```
+
+### Let an agent optimize the harness
+
+`skills/flare-optimize/SKILL.md` teaches a coding agent the loop:
+1. Take a baseline.
+2. Read the findings.
+3. Write one hypothesis that cites the evidence.
+4. Change one thing.
+5. Run the candidate with `-vs`.
+6. Decide with `flare compare`.
+7. Confirm on the `holdout` cases.
+8. Keep a journal.
+
+The skill also has rules against tuning on the test or re-running a comparison until it says "better". Install it where your agent looks for skills:
+
+```sh
+ln -s "$PWD/skills/flare-optimize" ~/.claude/skills/flare-optimize   # Claude Code
+ln -s "$PWD/skills/flare-optimize" ~/.omp/agent/skills/flare-optimize   # omp
+```
+
+When an agent runs `flare run`, the harness process does not inherit the agent's session variables (`CLAUDECODE`, `PI_SESSION_ID` and similar), so the measured harness behaves as it would if you launched it yourself.
+
 ### Metrics
 
 `flare run` prints a metrics line per case and saves `<case>.metrics.json`. Any saved trace can be measured on its own:
