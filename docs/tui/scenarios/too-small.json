@@ -1,7 +1,0 @@
-[
-  "<end><space><home><space><enter>",
-  {"snap": "compare-80x24", "caption": "Compare at the minimum supported size"},
-  {"resize": "60x20"},
-  {"snap": "too-small", "caption": "Below 80x24 the dashboard shows a notice"},
-  "q"
-]

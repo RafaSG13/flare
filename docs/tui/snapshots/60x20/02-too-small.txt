@@ -1,1 +1,0 @@
-Terminal too small (60x20). Resize to at least 80x24.
