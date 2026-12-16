@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="100%" role="img" aria-label="Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: confirm on holdout, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.">
+<title>Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: confirm on holdout, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0891b2"/></marker>
+<style>
+.frame  { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.source { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+.step   { fill: #f0f9ff; stroke: #0369a1; stroke-width: 1.5; }
+.core   { fill: #e0f2fe; stroke: #075985; stroke-width: 2; }
+.out    { fill: #ecfeff; stroke: #22d3ee; stroke-width: 1.5; }
+.edge   { stroke: #0891b2; stroke-width: 1.5; fill: none; }
+.back   { stroke: #0891b2; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+.title  { font: 600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.label  { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.note   { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+.code   { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; fill: #1f2328; }
+.tag    { font: 600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0369a1; }
+@media (prefers-color-scheme: dark) {
+  .frame  { fill: #0d1117; stroke: #30363d; }
+  .source { fill: #161b22; stroke: #30363d; }
+  .step   { fill: #0c1a24; stroke: #0ea5e9; }
+  .core   { fill: #0c1a24; stroke: #7dd3fc; }
+  .out    { fill: #0b2229; stroke: #67e8f9; }
+  .edge, .back { stroke: #22d3ee; }
+  .title, .label, .code { fill: #e6edf3; }
+  .note   { fill: #8b949e; }
+  .tag    { fill: #7dd3fc; }
+}
+</style>
+</defs>
+  <rect class="frame" x="1" y="1" width="998" height="468" rx="16"/>
+  <text class="title" x="32" y="40">The optimization loop: one change, measured, kept only if the data says so</text>
+  <rect class="core" x="32" y="70" width="176" height="112" rx="10"/>
+  <text class="label" x="120.0" y="96" text-anchor="middle">1 Baseline</text>
+  <text class="code" x="120.0" y="119" text-anchor="middle">flare run -tag train</text>
+  <text class="code" x="120.0" y="136" text-anchor="middle">-budget 30 -label base</text>
+  <text class="code" x="120.0" y="153" text-anchor="middle">-out runs/base</text>
+  <rect class="step" x="222" y="70" width="176" height="112" rx="10"/>
+  <text class="label" x="310.0" y="96" text-anchor="middle">2 Read findings</text>
+  <text class="code" x="310.0" y="119" text-anchor="middle">flare report runs/base</text>
+  <text class="code" x="310.0" y="136" text-anchor="middle">flare skills &lt;workdir&gt;</text>
+  <text class="note" x="310.0" y="156" text-anchor="middle">pick the most evidence</text>
+  <rect class="step" x="412" y="70" width="176" height="112" rx="10"/>
+  <text class="label" x="500.0" y="96" text-anchor="middle">3 One change</text>
+  <text class="code" x="500.0" y="119" text-anchor="middle">one hypothesis</text>
+  <text class="code" x="500.0" y="136" text-anchor="middle">citing the evidence</text>
+  <text class="note" x="500.0" y="156" text-anchor="middle">copy the workdir, edit it</text>
+  <rect class="step" x="602" y="70" width="176" height="112" rx="10"/>
+  <text class="label" x="690.0" y="96" text-anchor="middle">4 Candidate</text>
+  <text class="code" x="690.0" y="119" text-anchor="middle">flare run &lt;same flags&gt;</text>
+  <text class="code" x="690.0" y="136" text-anchor="middle">-vs runs/base</text>
+  <text class="code" x="690.0" y="153" text-anchor="middle">-out runs/cand-1</text>
+  <rect class="core" x="792" y="70" width="176" height="112" rx="10"/>
+  <text class="label" x="880.0" y="96" text-anchor="middle">5 Decide</text>
+  <text class="code" x="880.0" y="119" text-anchor="middle">flare compare</text>
+  <text class="code" x="880.0" y="136" text-anchor="middle">runs/base runs/cand-1</text>
+  <text class="note" x="880.0" y="156" text-anchor="middle">-journal runs/journal.jsonl</text>
+  <path class="edge" d="M 208 126.0 L 222 126.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 398 126.0 L 412 126.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 588 126.0 L 602 126.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 778 126.0 L 792 126.0" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 880 182 L 880 250" marker-end="url(#arrow)"/>
+  <text class="tag" x="888" y="222" text-anchor="start">exit 3</text>
+  <path class="edge" d="M 880 206 L 668 206 L 668 250" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 880 206 L 454 206 L 454 250" marker-end="url(#arrow)"/>
+  <text class="tag" x="676" y="236" text-anchor="start">exit 0</text>
+  <text class="tag" x="462" y="236" text-anchor="start">exit 1</text>
+  <rect class="source" x="368" y="250" width="172" height="82" rx="10"/>
+  <text class="label" x="454.0" y="276" text-anchor="middle">Reject</text>
+  <text class="code" x="454.0" y="299" text-anchor="middle">discard the change</text>
+  <text class="note" x="454.0" y="319" text-anchor="middle">the output says what broke</text>
+  <rect class="out" x="582" y="250" width="172" height="82" rx="10"/>
+  <text class="label" x="668.0" y="276" text-anchor="middle">Adopt</text>
+  <text class="code" x="668.0" y="299" text-anchor="middle">score up, or equal</text>
+  <text class="code" x="668.0" y="316" text-anchor="middle">with fewer tokens</text>
+  <rect class="source" x="794" y="250" width="172" height="82" rx="10"/>
+  <text class="label" x="880.0" y="276" text-anchor="middle">Inconclusive</text>
+  <text class="code" x="880.0" y="299" text-anchor="middle">flare run -more -n k</text>
+  <text class="note" x="880.0" y="319" text-anchor="middle">once, same flags</text>
+  <path class="back" d="M 368 291 L 310 291 L 310 182" marker-end="url(#arrow)"/>
+  <path class="back" d="M 966 291 L 986 291 L 986 126 L 968 126" marker-end="url(#arrow)"/>
+  <text class="note" x="880" y="352" text-anchor="middle">then compare again</text>
+  <path class="edge" d="M 668 332 L 668 372" marker-end="url(#arrow)"/>
+  <rect class="step" x="582" y="372" width="172" height="84" rx="10"/>
+  <text class="label" x="668.0" y="398" text-anchor="middle">Confirm on holdout</text>
+  <text class="code" x="668.0" y="421" text-anchor="middle">flare run -tag holdout</text>
+  <text class="code" x="668.0" y="438" text-anchor="middle">-n 3, then compare</text>
+  <path class="edge" d="M 582 414 L 536 414" marker-end="url(#arrow)"/>
+  <rect class="core" x="336" y="372" width="200" height="84" rx="10"/>
+  <text class="label" x="436.0" y="398" text-anchor="middle">New baseline</text>
+  <text class="code" x="436.0" y="421" text-anchor="middle">the candidate&#x27;s train run</text>
+  <text class="code" x="436.0" y="438" text-anchor="middle">becomes runs/base</text>
+  <path class="back" d="M 336 414 L 260 414 L 260 182" marker-end="url(#arrow)"/>
+  <text class="note" x="252" y="330" text-anchor="end">back to the findings</text>
+</svg>

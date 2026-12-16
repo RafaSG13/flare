@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="flare-icon-outer" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc" /><stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+    <linearGradient id="flare-icon-inner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe" /><stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+    <filter id="flare-icon-glow">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+      <feMerge><feMergeNode in="coloredBlur" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+  <circle cx="60" cy="62" r="38" fill="#0ea5e9" filter="url(#flare-icon-glow)" opacity="0.14" />
+  <path d="M 24.6 97.4 A 50 50 0 1 1 95.4 97.4" fill="none" stroke="#7dd3fc" stroke-width="5" stroke-linecap="round" opacity="0.35" />
+  <path d="M 24.6 97.4 A 50 50 0 1 1 103.3 37" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round" />
+  <circle cx="103.3" cy="37" r="5" fill="#e0f2fe" stroke="#22d3ee" stroke-width="2.5" />
+  <g transform="translate(25, 12) scale(0.8)">
+    <path d="M 42 110 C 20 110, 10 92, 14 74 C 17 62, 26 56, 28 42 C 36 48, 38 56, 38 62 C 46 54, 50 40, 44 20 C 62 32, 76 56, 72 82 C 70 100, 58 110, 42 110 Z" fill="url(#flare-icon-outer)" stroke="#bae6fd" stroke-width="2.5" stroke-linejoin="round" />
+    <path d="M 42 105 C 30 105, 24 96, 28 86 C 31 79, 37 76, 38 68 C 47 74, 54 84, 52 94 C 50 101, 47 105, 42 105 Z" fill="url(#flare-icon-inner)" />
+  </g>
+</svg>

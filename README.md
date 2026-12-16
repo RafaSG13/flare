@@ -1,38 +1,144 @@
 <p align="center">
-  <img src="assets/flare-logo.svg" alt="Flare" width="160">
+  <img src="assets/flare-logo.svg" alt="Flare: a blue flame inside a circular progress gauge, and the name in ASCII art" width="100%">
 </p>
 
-# Flare
+<p align="center"><b>Measure a coding-agent harness, change one thing, keep it only if the data says so.</b></p>
 
-Flare evaluates and optimizes coding-agent harnesses: run an experiment of cases through a harness, capture its traces, measure them and report what to optimize.
+<p align="center">
+  <a href="#installation">Installation</a> · <a href="#two-ways-to-use-it">Two ways to use it</a> · <a href="#quick-start">Quick start</a> · <a href="#usage">Usage</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/harnesses-claude--code%20%C2%B7%20omp%20%C2%B7%20pi-0891b2?style=for-the-badge" alt="Harnesses: claude-code, omp, pi">
+  <img src="https://img.shields.io/badge/traces-normalized-0ea5e9?style=for-the-badge" alt="Traces normalized">
+  <img src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge" alt="License MIT">
+</p>
+
+<p align="center">
+  <img src="assets/report.png" alt="Terminal output of flare report runs/cc runs/omp: omp haiku/low and claude-code haiku/low both score 1.00 and the gap is +0.00, equivalent inside the 0.03 margin; findings under What to optimize say claude-code advertises 53 skills and uses 19% more tokens than omp for the same score" width="100%">
+</p>
+
+**Flare evaluates and optimizes coding-agent harnesses (Claude Code, omp, pi) with measured evidence, not a model and not a benchmark leaderboard.**
+
+```sh
+git clone https://github.com/RafaSG13/flare && cd flare
+make build
+```
+
+## Highlights
+
+- **Captured evidence.** Every sample keeps a normalized trace (tool calls, thinking, skills) and, through a reverse proxy, the raw API requests with latencies and token counts.
+- **Scores with intervals.** Each sample scores from 0 to 1; reports give 95% bootstrap intervals and say whether a gap is better, worse, equivalent or inconclusive.
+- **Adaptive sampling.** `-budget`, `-vs` and `-target-ci` spend samples where scores are noisiest and stop once the answer is settled.
+- **Findings with evidence.** Overlapping or duplicated skills, redundant tool calls, heavy preambles and flaky cases, each quoting the numbers behind it.
+- **A decision, not a chart.** `flare compare` answers adopt, reject or inconclusive with exit codes `0`, `1` and `3`.
+
+## Two ways to use it
+
+<p align="center">
+  <img src="assets/usage-modes.svg" alt="Two lanes ending in the same Flare CLI. From your harness: you ask an agent to optimize, it loads the flare-optimize skill and runs flare run, report and compare, keeping a change only on adopt. By hand: you validate an experiment, run it with several samples, then read the report and compare. The CLI writes run directories and a journal.jsonl" width="100%">
+</p>
+
+### From your harness
+
+`skills/flare-optimize/SKILL.md` teaches a coding agent the optimization loop. Install it where your agent looks for skills:
+
+```sh
+ln -s "$PWD/skills/flare-optimize" ~/.claude/skills/flare-optimize      # Claude Code
+ln -s "$PWD/skills/flare-optimize" ~/.omp/agent/skills/flare-optimize   # omp
+```
+
+Then ask the agent to optimize your harness setup. It agrees on an experiment, the harness configuration and spending limits, runs `flare run`, `flare report` and `flare compare` itself, changes one thing at a time and keeps a change only when Flare says adopt. [The loop](#let-an-agent-optimize-the-harness) is described below.
+
+### By hand
+
+You run the same commands: write or pick an experiment, run it with several samples per case, read `flare report`, and decide a change with `flare compare` (see [Usage](#usage)).
 
 ## Pipeline
 
-1. **Experiment**: cases plus evaluators (deterministic checks on the answer and assertions on the trace). *Implemented.*
-2. **Task**: run a harness (Claude Code, omp, pi) with a given model and effort on each case, in an isolated working directory. *Implemented.*
-3. **Traces**: tool calls, thinking, skills and per-request API latencies normalized across harnesses; raw requests captured by a reverse proxy. *Implemented.*
-4. **Metrics**: tool-call counts and failures, tokens, input/output sizes, latencies. *Implemented.*
-5. **Report**: compare configurations and show what to optimize. *Implemented.*
+<p align="center">
+  <img src="assets/pipeline.svg" alt="Flare pipeline in five steps: experiment, task, traces, metrics and report, each with the command or file it produces; every sample is saved in the run directory" width="100%">
+</p>
+
+1. **Experiment**: cases plus evaluators (deterministic checks on the answer and assertions on the trace).
+2. **Task**: run a harness (Claude Code, omp, pi) with a given model and effort on each case, in an isolated working directory.
+3. **Traces**: tool calls, thinking, skills and per-request API latencies normalized across harnesses; raw requests captured by a reverse proxy.
+4. **Metrics**: tool-call counts and failures, tokens, input/output sizes, latencies.
+5. **Report**: compare configurations and show what to optimize.
 
 See [ROADMAP.md](ROADMAP.md) for the iteration plan.
 
-## Usage
+---
+
+## Installation
 
 ```sh
-make build
+git clone https://github.com/RafaSG13/flare && cd flare
+make build   # writes bin/flare
+```
 
+| Requirement | Version |
+| --- | --- |
+| Go | 1.27.4 (from `go.mod`) |
+| A harness CLI on `PATH` | `claude`, `omp` or `pi` (at least one, to use `flare run`) |
+| API access for that harness | needed by `flare run`; `validate`, `evaluate`, `metrics`, `report`, `compare`, `skills` and `convert` work offline on saved files |
+
+## Quick start
+
+```sh
 # check an experiment file
 ./bin/flare validate testdata/experiment/repo-qa.json
-# ok: experiment "repo-qa": 2 cases, 8 evaluators
 
-# evaluate one trace against its case (exit 1 if any evaluator fails)
+# evaluate one saved trace against its case (exit 1 if any evaluator fails)
 ./bin/flare evaluate -trace testdata/trace/go-version-fail.json testdata/experiment/repo-qa.json
-# case go-version: FAIL (1/4 passed)
-#   PASS  max_tool_calls    1 tool calls (max 10)
-#   FAIL  no_tool_errors    1 tool errors (first: Bash)
-#   FAIL  contains          output does not contain "1.27.4"
-#   FAIL  read-go-mod       tool "Read" called 0 times (want >= 1)
 ```
+
+```text
+ok: experiment "repo-qa": 2 cases, 8 evaluators
+
+case go-version: FAIL (1/4 passed, score 0.25)
+  PASS  max_tool_calls    1 tool calls (max 10)
+  FAIL  no_tool_errors    1 tool errors (first: Bash)
+  FAIL  contains          output does not contain "1.27.4"
+  FAIL  read-go-mod       tool "Read" called 0 times (want >= 1)
+```
+
+Run the same experiment through a harness (this starts a real agent and uses API tokens):
+
+```sh
+./bin/flare run -harness omp -model haiku -effort low testdata/experiment/smoke.json
+```
+
+```text
+run: harness omp, 1 cases x 1 samples, traces in .flare/runs/<timestamp>-omp
+case go-version: PASS (3/3 passed, score 1.00) in 1.6s, 2 requests (1.3s in the API)
+  PASS  max_tool_calls    1 tool calls (max 5)
+  PASS  no_tool_errors    0 tool errors
+  PASS  contains          output contains "1.27.4"
+  metrics: 1 tool calls (0 failed) · 40.4k tokens (in 6, out 56) · API p95 790ms · context 20.2k (9 skills)
+summary: 1/1 samples passed, 0 failed, 0 errors (omp haiku/low)
+```
+
+## Usage
+
+| Command | What it does |
+| --- | --- |
+| `flare validate <experiment.json>` | check an experiment file |
+| `flare evaluate -trace <trace.json> [-case <id>] <experiment.json>` | evaluate one trace against its case |
+| `flare run -harness <name> [flags] <experiment.json>` | run every case through a harness (claude-code, omp, pi), then evaluate; `-n N`, `-more` or `-budget B` choose how many samples |
+| `flare metrics [-json] <trace.json>...` | tool calls, tokens, sizes and latencies of traces |
+| `flare report [-format text\|markdown\|json] <run-dir>...` | compare run directories of one experiment |
+| `flare convert -harness <name> [-case <id>] <raw.jsonl>` | convert a raw harness stream to a trace |
+| `flare compare [flags] <baseline-dir> <candidate-dir>` | decide whether a candidate beats a baseline |
+| `flare skills [-json] <skills-dir\|trace.json>...` | find duplicated and overlapping skills |
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | success (`compare`: adopt) |
+| `1` | an evaluator failed (`compare`: reject; `skills`: overlaps or duplicates found) |
+| `2` | usage, I/O or validation error |
+| `3` | `compare` only: inconclusive, more samples needed |
 
 ### Run an experiment through a harness
 
@@ -41,19 +147,17 @@ make build
 ./bin/flare run -harness claude-code -model haiku -effort low testdata/experiment/smoke.json
 ./bin/flare run -harness omp         -model haiku -effort low testdata/experiment/smoke.json
 ./bin/flare run -harness pi          -model anthropic/claude-haiku-4-5 testdata/experiment/smoke.json
-# run: harness omp, 1 cases, traces in .flare/runs/20261216-111900-omp
-# case go-version: PASS (3/3 passed) in 3.5s
-#   ...
-# summary: 1/1 cases passed, 0 failed, 0 errors
 ```
 
 Each case leaves `<case>.trace.json` (normalized) and `<case>.raw.jsonl` (the harness's own stream) in the output directory. The experiment's optional `workdir` is a template directory, relative to the experiment file, copied fresh for every run.
 
-Unless `-proxy=false`, the harness talks to a local reverse proxy that forwards to the model API (`-upstream`, default `https://api.anthropic.com`) and records every request. Per case you also get `<case>.requests.jsonl` with the raw request and response bodies, status, sizes, time to first byte and total time (credentials are redacted), and the trace gets a `requests` summary. The proxy is wired through `ANTHROPIC_BASE_URL` (claude-code, omp) and a generated extension that overrides the provider's `baseUrl` (pi, from the `provider/model` prefix of `-model`). Other API providers need a matching `-upstream` and are only supported for pi.
-
 Useful flags: `-case <id>` runs one case, `-auto-approve` lets the agent use Bash and Edit in headless mode, `-bin <path>` selects the executable, `-arg <flag>` (repeatable) passes extra arguments to the harness (for example `-arg --no-skills`), `-timeout` bounds each case (default 10m).
 
 Harness specifics: `-effort` maps to `--effort` (claude-code) and `--thinking` (omp, pi); there is no temperature option because none of the three CLIs exposes one. Tool names stay native (`Read` in claude-code, `read` in omp and pi).
+
+### Capture proxy
+
+Unless `-proxy=false`, the harness talks to a local reverse proxy that forwards to the model API (`-upstream`, default `https://api.anthropic.com`) and records every request. Per case you also get `<case>.requests.jsonl` with the raw request and response bodies, status, sizes, time to first byte and total time (credentials are redacted), and the trace gets a `requests` summary. The proxy is wired through `ANTHROPIC_BASE_URL` (claude-code, omp) and a generated extension that overrides the provider's `baseUrl` (pi, from the `provider/model` prefix of `-model`). Other API providers need a matching `-upstream` and are only supported for pi.
 
 ### Compare configurations
 
@@ -68,7 +172,7 @@ Run the same experiment under each configuration you want to compare, several sa
 ./bin/flare report -format json runs/*                            # for scripts
 ```
 
-```
+```text
 Ranking (best first: score, then pass rate, fewer errors, tokens, time)
   #  configuration          score  95% interval  passed  errors  tool calls  tool fail  tokens  ...
   1  omp haiku/low          1.00   1.00 to 1.00  3/3     0       1.0         0%         39.9k   ...
@@ -168,6 +272,10 @@ It also prints the evidence for the next idea:
 
 ### Let an agent optimize the harness
 
+<p align="center">
+  <img src="assets/optimization-loop.svg" alt="The optimization loop: baseline on the train cases, read the findings, one change from one hypothesis, run the candidate against the baseline, then flare compare. Exit 0 adopts: confirm on holdout, then the candidate becomes the new baseline. Exit 1 rejects: back to the findings. Exit 3 is inconclusive: add samples once with -more and compare again" width="100%">
+</p>
+
 `skills/flare-optimize/SKILL.md` teaches a coding agent the loop:
 1. Take a baseline.
 2. Read the findings.
@@ -178,12 +286,7 @@ It also prints the evidence for the next idea:
 7. Confirm on the `holdout` cases.
 8. Keep a journal.
 
-The skill also has rules against tuning on the test or re-running a comparison until it says "better". Install it where your agent looks for skills:
-
-```sh
-ln -s "$PWD/skills/flare-optimize" ~/.claude/skills/flare-optimize   # Claude Code
-ln -s "$PWD/skills/flare-optimize" ~/.omp/agent/skills/flare-optimize   # omp
-```
+The skill also has rules against tuning on the test or re-running a comparison until it says "better". To install it, see [From your harness](#from-your-harness).
 
 When an agent runs `flare run`, the harness process does not inherit the agent's session variables (`CLAUDECODE`, `PI_SESSION_ID` and similar), so the measured harness behaves as it would if you launched it yourself.
 
@@ -196,7 +299,7 @@ When an agent runs `flare run`, the harness process does not inherit the agent's
 ./bin/flare metrics -json .flare/runs/*/go-version.trace.json         # JSON array, one entry per trace
 ```
 
-```
+```text
 go-version (claude-code) 4.5s
   tools    2 calls, 1 errors (50% failed): Bash 1 (1 failed), Read 1
   tokens   51.9k total: in 4, out 106, cache read 34.8k, cache write 17.0k (harness)
@@ -213,4 +316,27 @@ Tokens come from the harness (exact for the whole run). Without that, they are s
 ./bin/flare convert -harness omp -case go-version raw.jsonl > trace.json
 ```
 
-Exit codes: `0` success, `1` an evaluator failed, `2` usage, I/O or validation error.
+## Documentation
+
+- [ROADMAP.md](ROADMAP.md): the iteration plan.
+- [AGENTS.md](AGENTS.md): architecture, schemas, evaluator types and conventions.
+- [skills/flare-optimize/SKILL.md](skills/flare-optimize/SKILL.md): the optimization loop an agent follows.
+- [assets/brand.md](assets/brand.md): palette, files and how to regenerate the brand assets.
+
+## Development
+
+```sh
+make check   # vet + test -race + build (full gate)
+make vet     # go vet ./...
+make test    # go test -race ./...
+make build   # go fmt ./... then go build -o bin/flare ./cmd/flare
+make run     # go run ./cmd/flare
+```
+
+## Built with
+
+- Go standard library only: `go.mod` has no `require`, so there are no third-party dependencies.
+
+## License
+
+[MIT](LICENSE)
