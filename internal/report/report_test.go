@@ -1,0 +1,278 @@
+package report_test
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/RafaSG13/flare/internal/evaluator"
+	"github.com/RafaSG13/flare/internal/metrics"
+	"github.com/RafaSG13/flare/internal/report"
+	"github.com/RafaSG13/flare/internal/runlog"
+)
+
+// sample builds one finished sample of a case with the given total tokens.
+func sample(id string, n int, status string, tokens int64, opts ...func(*report.Sample)) report.Sample {
+	s := report.Sample{
+		Case: runlog.Case{ID: id, Sample: n, Status: status},
+		Metrics: &metrics.Metrics{
+			DurationMs: 3000,
+			Tokens:     &metrics.Tokens{Total: tokens, Output: tokens / 10, Source: "harness"},
+		},
+	}
+	for _, o := range opts {
+		o(&s)
+	}
+	return s
+}
+
+func errored(id string, n int, msg string) report.Sample {
+	return report.Sample{Case: runlog.Case{ID: id, Sample: n, Status: runlog.StatusError, Error: msg}}
+}
+
+func withCalls(stats ...metrics.ToolStat) func(*report.Sample) {
+	return func(s *report.Sample) {
+		for _, st := range stats {
+			s.Metrics.Tools.Calls += st.Calls
+			s.Metrics.Tools.Errors += st.Errors
+		}
+		s.Metrics.Tools.ByTool = stats
+	}
+}
+
+func withFail(name, detail string) func(*report.Sample) {
+	return func(s *report.Sample) {
+		s.Case.Results = append(s.Case.Results, evaluator.Result{Name: name, Type: name, Passed: false, Detail: detail})
+	}
+}
+
+func withAPI(totalMs, p95 float64) func(*report.Sample) {
+	return func(s *report.Sample) {
+		s.Metrics.API = &metrics.API{Requests: 2, Latency: metrics.Latency{Total: totalMs, P95: p95}}
+	}
+}
+
+func config(label, exp string, samples ...report.Sample) report.Config {
+	n := 0
+	for _, s := range samples {
+		n = max(n, s.Case.Sample)
+	}
+	return report.Config{Manifest: runlog.Manifest{Schema: runlog.SchemaV1, Experiment: exp, Label: label, Harness: "omp", Samples: n}, Samples: samples}
+}
+
+func findKind(r report.Report, kind, cfg, caseID string) *report.Finding {
+	for i, f := range r.Findings {
+		if f.Kind == kind && f.Config == cfg && f.Case == caseID {
+			return &r.Findings[i]
+		}
+	}
+	return nil
+}
+
+func TestRankingAndComparison(t *testing.T) {
+	pass, fail := runlog.StatusPass, runlog.StatusFail
+	a := config("cheap", "e", sample("c1", 1, pass, 1000), sample("c2", 1, fail, 1000))
+	b := config("full", "e", sample("c1", 1, pass, 3000), sample("c2", 1, pass, 3000))
+	c := config("full-slow", "e", sample("c1", 1, pass, 4500), sample("c2", 1, pass, 4500))
+
+	r, err := report.Build([]report.Config{a, b, c})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	var order []string
+	for _, s := range r.Configs {
+		order = append(order, fmt.Sprintf("%d:%s", s.Rank, s.Label))
+	}
+	if got := strings.Join(order, " "); got != "1:full 2:full-slow 3:cheap" {
+		t.Errorf("ranking %s, want 1:full 2:full-slow 3:cheap (pass rate first, then tokens)", got)
+	}
+	if s := r.Configs[2]; s.Passed != 1 || s.Failed != 1 || s.PassRate != 0.5 || *s.Tokens != 1000 {
+		t.Errorf("cheap summary %+v", s)
+	}
+	if f := findKind(r, "cost-gap", "full-slow", ""); f == nil || f.Severity != report.Medium || !strings.Contains(f.Message, "50% more tokens than \"full\"") {
+		t.Errorf("cost-gap finding %+v, want medium: 50%% more tokens than full", f)
+	}
+	if f := findKind(r, "quality-tradeoff", "cheap", ""); f == nil || !strings.Contains(f.Message, "67% fewer tokens") || !strings.Contains(f.Message, "passes 1 of 2 samples instead of 2 of 2") {
+		t.Errorf("quality-tradeoff finding %+v", f)
+	}
+	if got := r.Matrix[1].Cells; got[2].Passed != 0 || got[2].Samples != 1 || got[0].Passed != 1 {
+		t.Errorf("matrix row c2 cells %+v, want cheap failing c2", got)
+	}
+}
+
+func TestErrorsCountAgainstPassRate(t *testing.T) {
+	a := config("flaky-infra", "e", sample("c1", 1, runlog.StatusPass, 100), errored("c1", 2, "timeout after 10m"))
+	b := config("solid", "e", sample("c1", 1, runlog.StatusPass, 900), sample("c1", 2, runlog.StatusPass, 900))
+	r, err := report.Build([]report.Config{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Configs[0].Label != "solid" || r.Configs[1].PassRate != 0.5 || r.Configs[1].Errors != 1 {
+		t.Errorf("configs %+v, want solid first and the errored run counted as not passed", r.Configs)
+	}
+	if f := findKind(r, "run-errors", "flaky-infra", ""); f == nil || f.Severity != report.High || !strings.Contains(f.Message, "1 of 2 samples did not finish (first error: timeout after 10m)") {
+		t.Errorf("run-errors finding %+v", f)
+	}
+	if got := r.Matrix[0].Cells[1]; got.Errors != 1 || got.Passed != 1 {
+		t.Errorf("cell %+v", got)
+	}
+}
+
+func TestBuildErrorsAndWarnings(t *testing.T) {
+	pass := runlog.StatusPass
+	if _, err := report.Build(nil); err == nil || !strings.Contains(err.Error(), "no runs") {
+		t.Errorf("empty: %v", err)
+	}
+	if _, err := report.Build([]report.Config{config("a", "e1", sample("c", 1, pass, 1)), config("b", "e2", sample("c", 1, pass, 1))}); err == nil ||
+		!strings.Contains(err.Error(), `different experiments: "e1" and "e2"`) {
+		t.Errorf("mixed experiments: %v", err)
+	}
+	if _, err := report.Build([]report.Config{config("a", "e", sample("x", 1, pass, 1)), config("b", "e", sample("y", 1, pass, 1))}); err == nil ||
+		!strings.Contains(err.Error(), "no case in common") {
+		t.Errorf("disjoint cases: %v", err)
+	}
+
+	r, err := report.Build([]report.Config{
+		config("same", "e", sample("c1", 1, pass, 1), sample("only-here", 1, pass, 1)),
+		config("same", "e", sample("c1", 1, pass, 1)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Cases) != 1 || r.Cases[0] != "c1" {
+		t.Errorf("cases %v, want only c1", r.Cases)
+	}
+	joined := strings.Join(r.Warnings, "\n")
+	if !strings.Contains(joined, `case "only-here" is not in every run`) || !strings.Contains(joined, `shown as "same #2"`) {
+		t.Errorf("warnings %q", joined)
+	}
+	if r.Configs[0].Label == r.Configs[1].Label {
+		t.Errorf("labels not disambiguated: %q", r.Configs[0].Label)
+	}
+}
+
+func TestFindings(t *testing.T) {
+	pass, fail := runlog.StatusPass, runlog.StatusFail
+	tools := func(name string, calls, errs, outBytes int) metrics.ToolStat {
+		return metrics.ToolStat{Name: name, Calls: calls, Errors: errs, OutputBytes: outBytes}
+	}
+	cfg := config("cfg", "e",
+		// c1: flaky, one failing evaluator in the failing sample.
+		sample("c1", 1, pass, 1000, withCalls(tools("Read", 2, 0, 100))),
+		sample("c1", 2, fail, 1000, withCalls(tools("Read", 2, 0, 100)), withFail("contains", `output does not contain "1.27.4"`)),
+		// c2: tool failing at the threshold (2 of 8 = 25%) and a single Bash failure elsewhere.
+		sample("c2", 1, pass, 1000, withCalls(tools("Bash", 8, 2, 0), tools("Grep", 1, 1, 0))),
+		// c3: 40 KB of Read output, many tool calls, and heavy on tokens.
+		sample("c3", 1, pass, 9000, withCalls(tools("Read", 13, 0, 80<<10)), withAPI(500, 300)),
+	)
+	r, err := report.Build([]report.Config{cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if f := findKind(r, "evaluator-failed", "cfg", "c1"); f == nil || f.Severity != report.High || !strings.Contains(f.Message, `"contains" failed in 1 of 2 samples: output does not contain "1.27.4"`) {
+		t.Errorf("evaluator-failed %+v", f)
+	}
+	if f := findKind(r, "flaky", "cfg", "c1"); f == nil || !strings.Contains(f.Message, "passes in 1 of 2 finished samples") {
+		t.Errorf("flaky %+v", f)
+	}
+	var toolMsgs []string
+	for _, f := range r.Findings {
+		if f.Kind == "tool-failures" {
+			toolMsgs = append(toolMsgs, f.Message)
+		}
+	}
+	if len(toolMsgs) != 1 || !strings.Contains(toolMsgs[0], `"Bash" failed 2 of 8 calls (25%)`) {
+		t.Errorf("tool-failures %q, want only Bash (Grep has a single failure)", toolMsgs)
+	}
+	if f := findKind(r, "heavy-tool-output", "cfg", ""); f == nil || !strings.Contains(f.Message, `"Read" returned 20 KB per sample (17 calls in 4 samples)`) {
+		t.Errorf("heavy-tool-output %+v (80 KB over 4 samples)", f)
+	}
+	if f := findKind(r, "heavy-case", "cfg", "c3"); f == nil || !strings.Contains(f.Message, "uses 9000 tokens per sample, 9.0× the median case (1000)") {
+		t.Errorf("heavy-case %+v", f)
+	}
+	if f := findKind(r, "many-tool-calls", "cfg", "c3"); f == nil || !strings.Contains(f.Message, "13.0 tool calls") {
+		t.Errorf("many-tool-calls %+v", f)
+	}
+	if f := findKind(r, "api-share", "cfg", ""); f == nil || !strings.Contains(f.Message, "17%") {
+		t.Errorf("api-share %+v, want 500ms of 3000ms = 17%%", f)
+	}
+	// High severity findings come first.
+	if r.Findings[0].Severity != report.High {
+		t.Errorf("first finding %+v, want a high one first", r.Findings[0])
+	}
+}
+
+func TestNoFindingsWhenHealthy(t *testing.T) {
+	r, err := report.Build([]report.Config{config("a", "e", sample("c", 1, runlog.StatusPass, 100, withCalls(metrics.ToolStat{Name: "Read", Calls: 1})))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Findings) != 0 {
+		t.Errorf("findings %+v, want none", r.Findings)
+	}
+	var buf bytes.Buffer
+	if err := r.WriteText(&buf); err != nil || !strings.Contains(buf.String(), "nothing stands out") {
+		t.Errorf("text %q (err %v)", buf.String(), err)
+	}
+}
+
+func TestRender(t *testing.T) {
+	pass, fail := runlog.StatusPass, runlog.StatusFail
+	r, err := report.Build([]report.Config{
+		config("omp haiku/low", "smoke", sample("go-version", 1, pass, 39900, withAPI(1000, 700)), sample("go-version", 2, fail, 39900, withFail("contains", "nope"))),
+		config("claude-code haiku/low", "smoke", sample("go-version", 1, pass, 52000), errored("go-version", 2, "boom")),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var text bytes.Buffer
+	if err := r.WriteText(&text); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Experiment smoke: 2 configurations, 1 case",
+		"  1  omp haiku/low",
+		"1/2", // passed column
+		"39.9k",
+		"[high] claude-code haiku/low: 1 of 2 samples did not finish (first error: boom)",
+	} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("text missing %q:\n%s", want, text.String())
+		}
+	}
+
+	if !regexp.MustCompile(`(?m)^  go-version +1/2 +1/2 1E$`).MatchString(text.String()) {
+		t.Errorf("text has no case row 'go-version 1/2 1/2 1E':\n%s", text.String())
+	}
+	if strings.Contains(text.String(), "0% more time") {
+		t.Errorf("text mentions a negligible time gap:\n%s", text.String())
+	}
+
+	var md bytes.Buffer
+	if err := r.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 1/2 |", "| go-version | 1/2 | 1/2 1E |", "- **high** claude-code haiku/low:"} {
+		if !strings.Contains(md.String(), want) {
+			t.Errorf("markdown missing %q:\n%s", want, md.String())
+		}
+	}
+}
+
+func TestNoCostGapFindingForNearlyEqualConfigs(t *testing.T) {
+	pass := runlog.StatusPass
+	r, err := report.Build([]report.Config{
+		config("a", "e", sample("c", 1, pass, 10000)),
+		config("b", "e", sample("c", 1, pass, 10200)), // 2% more
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := findKind(r, "cost-gap", "b", ""); f != nil {
+		t.Errorf("cost-gap %+v for a 2%% difference, want none", f)
+	}
+}
