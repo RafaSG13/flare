@@ -26,7 +26,7 @@ type Config struct {
 type Cmd struct {
 	Path  string
 	Args  []string
-	Env   []string          // KEY=VALUE, added to the inherited environment
+	Env   []string          // KEY=VALUE, added to the inherited environment (minus the parent agent's session variables)
 	Files map[string]string // written under $FLARE_HOME before the process starts
 }
 

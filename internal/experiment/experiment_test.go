@@ -183,3 +183,39 @@ func TestWorkdirInheritance(t *testing.T) {
 		}
 	}
 }
+
+func TestSelect(t *testing.T) {
+	exp := mustLoad(t, `{"schema":"flare.experiment/v1","name":"e","evaluators":[{"type":"no_tool_errors"}],"cases":[
+		{"id":"a","prompt":"p","tags":["train"]},
+		{"id":"b","prompt":"p","tags":["holdout","slow"]},
+		{"id":"c","prompt":"p"}]}`)
+	tests := []struct {
+		name             string
+		include, exclude []string
+		want             string
+	}{
+		{"no filter", nil, nil, "a b c"},
+		{"include", []string{"train"}, nil, "a"},
+		{"include any of", []string{"train", "slow"}, nil, "a b"},
+		{"exclude", nil, []string{"slow"}, "a c"},
+		{"exclude wins", []string{"holdout"}, []string{"slow"}, ""},
+	}
+	for _, tt := range tests {
+		var ids []string
+		for _, c := range exp.Select(tt.include, tt.exclude) {
+			ids = append(ids, c.ID)
+		}
+		if got := strings.Join(ids, " "); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func mustLoad(t *testing.T, src string) experiment.Experiment {
+	t.Helper()
+	exp, err := experiment.Load(strings.NewReader(src))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return exp
+}

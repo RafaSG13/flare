@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -143,9 +144,7 @@ func prepare(cmd harness.Cmd) (harness.Cmd, func(), error) {
 func ExecOS(ctx context.Context, dir string, cmd harness.Cmd, stdout io.Writer) error {
 	c := exec.CommandContext(ctx, cmd.Path, cmd.Args...)
 	c.Dir = dir
-	if len(cmd.Env) > 0 {
-		c.Env = append(os.Environ(), cmd.Env...)
-	}
+	c.Env = append(cleanEnv(os.Environ()), cmd.Env...)
 	c.Stdout = stdout
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
@@ -157,6 +156,30 @@ func ExecOS(ctx context.Context, dir string, cmd harness.Cmd, stdout io.Writer) 
 		return err
 	}
 	return nil
+}
+
+// parentAgentVars are environment variables that coding agents set for the
+// processes they start: session ids, tool call ids, IPC sockets, "running
+// inside an agent" flags. A harness launched by an agent would inherit them and
+// could behave differently from one launched by hand, so they are removed and
+// a run measures the same harness whoever starts it.
+var parentAgentVars = []string{
+	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT",
+	"OMPCODE", "OMP_BASH_SESSION",
+	"PI_SESSION_FILE", "PI_SESSION_ID", "PI_TOOL_CALL_ID", "PI_TERMINAL_OWNER_PID",
+	"PI_TOUCH_ID", "PI_TOUCH_SOCK", "PI_TOUCH_SYNC",
+}
+
+// cleanEnv returns env without parentAgentVars.
+func cleanEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if !slices.Contains(parentAgentVars, name) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 func tailString(s string, n int) string {

@@ -224,3 +224,25 @@ func TestRunExpandsFlareHome(t *testing.T) {
 		t.Errorf("home %s still exists after Run (stat err %v)", home, err)
 	}
 }
+
+func TestExecOSDropsParentAgentSession(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("PI_SESSION_ID", "parent")
+	t.Setenv("FLARE_TEST_KEEP", "kept")
+	var out strings.Builder
+	cmd := harness.Cmd{Path: "sh", Args: []string{"-c", "env"}, Env: []string{"FLARE_TEST_ADDED=1"}}
+	if err := task.ExecOS(context.Background(), t.TempDir(), cmd, &out); err != nil {
+		t.Fatal(err)
+	}
+	env := "\n" + out.String()
+	for _, gone := range []string{"\nCLAUDECODE=", "\nPI_SESSION_ID="} {
+		if strings.Contains(env, gone) {
+			t.Errorf("child environment has %s", strings.TrimSpace(gone))
+		}
+	}
+	for _, kept := range []string{"\nFLARE_TEST_KEEP=kept", "\nFLARE_TEST_ADDED=1", "\nPATH="} {
+		if !strings.Contains(env, kept) {
+			t.Errorf("child environment lacks %s", strings.TrimSpace(kept))
+		}
+	}
+}
