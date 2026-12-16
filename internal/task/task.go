@@ -92,6 +92,7 @@ func Run(ctx context.Context, h harness.Harness, cfg harness.Config, spec Spec, 
 		return res, fmt.Errorf("task: %w", parseErr)
 	}
 	tr.CaseID = spec.CaseID
+	tr.DurationMs = float64(res.Duration.Microseconds()) / 1000
 	for _, r := range res.Requests {
 		tr.Requests = append(tr.Requests, r.Summary())
 	}

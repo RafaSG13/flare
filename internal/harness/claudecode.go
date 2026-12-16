@@ -41,6 +41,12 @@ type claudeEvent struct {
 	Message         struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	Usage *struct {
+		InputTokens              int64 `json:"input_tokens"`
+		OutputTokens             int64 `json:"output_tokens"`
+		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+		CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	} `json:"usage"` // on result events: the exact total of the run
 	Result  json.RawMessage `json:"result"` // a string on result events; other events may use it differently
 	IsError bool            `json:"is_error"`
 }
@@ -117,6 +123,11 @@ func (claudeCode) Parse(r io.Reader) (trace.Trace, error) {
 				return trace.Trace{}, fmt.Errorf("claude-code: run failed (%s): %s", ev.Subtype, result)
 			}
 			t.Output = result
+			// Assistant events snapshot usage when a message starts, so only the
+			// result event has the final counts.
+			if u := ev.Usage; u != nil {
+				t.Usage = &trace.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadInputTokens, CacheWriteTokens: u.CacheCreationInputTokens}
+			}
 		}
 	}
 

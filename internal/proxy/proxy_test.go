@@ -6,11 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/RafaSG13/flare/internal/proxy"
+	"github.com/RafaSG13/flare/internal/trace"
 )
 
 func start(t *testing.T, upstream string) *proxy.Proxy {
@@ -188,5 +190,59 @@ func TestLargeBodyIsCountedAndCapped(t *testing.T) {
 	r := p.Records()[0]
 	if n != int64(len(big)) || r.ResponseBytes != int64(len(big)) || len(r.ResponseBody) != proxy.MaxBody || !r.Truncated {
 		t.Errorf("client %d bytes, recorded %d bytes/%d kept, truncated=%v", n, r.ResponseBytes, len(r.ResponseBody), r.Truncated)
+	}
+}
+
+func TestUsageFromAnthropicResponses(t *testing.T) {
+	sse := `event: message_start
+data: {"type":"message_start","message":{"model":"claude-x","usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":50,"output_tokens":20}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","delta":{"text":"hi"}}
+
+event: message_delta
+data: {"type":"message_delta","usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":50,"output_tokens":99}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+`
+	tests := []struct {
+		name      string
+		body      string
+		status    int
+		wantModel string
+		want      *trace.Usage
+	}{
+		{"stream uses the final delta", sse, 200, "claude-x", &trace.Usage{InputTokens: 2, OutputTokens: 99, CacheReadTokens: 50, CacheWriteTokens: 100}},
+		{"stream cut before the delta falls back to message_start", strings.SplitN(sse, "event: message_delta", 2)[0], 200, "claude-x", &trace.Usage{InputTokens: 2, OutputTokens: 20, CacheReadTokens: 50, CacheWriteTokens: 100}},
+		{"delta with output only keeps message_start input", strings.Replace(sse, `"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":50,"output_tokens":99}}`, `"usage":{"output_tokens":99}}`, 1), 200, "claude-x", &trace.Usage{InputTokens: 2, OutputTokens: 99, CacheReadTokens: 50, CacheWriteTokens: 100}},
+		{"plain JSON message", `{"model":"claude-y","usage":{"input_tokens":7,"output_tokens":3}}`, 200, "claude-y", &trace.Usage{InputTokens: 7, OutputTokens: 3}},
+		{"error body has no usage", `{"type":"error","error":{"message":"x"}}`, 200, "req-model", nil},
+		{"non-200 is not parsed", sse, 429, "req-model", nil},
+		{"other provider", `{"id":"x","choices":[]}`, 200, "req-model", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				io.WriteString(w, tt.body)
+			}))
+			defer up.Close()
+			p := start(t, up.URL)
+			resp, err := http.Post(p.URL()+"/v1/messages", "application/json", strings.NewReader(`{"model":"req-model"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			r := p.Records()[0]
+			if !reflect.DeepEqual(r.Usage, tt.want) || r.Model != tt.wantModel {
+				t.Errorf("model %q usage %+v, want %q %+v", r.Model, r.Usage, tt.wantModel, tt.want)
+			}
+			if s := r.Summary(); !reflect.DeepEqual(s.Usage, tt.want) || s.Model != tt.wantModel {
+				t.Errorf("Summary model %q usage %+v", s.Model, s.Usage)
+			}
+		})
 	}
 }

@@ -22,7 +22,13 @@ type piEvent struct {
 		StopReason   string          `json:"stopReason"`
 		ErrorMessage string          `json:"errorMessage"`
 		ToolCallID   string          `json:"toolCallId"`
-		IsError      bool            `json:"isError"`
+		Usage        *struct {
+			Input      int64 `json:"input"`
+			Output     int64 `json:"output"`
+			CacheRead  int64 `json:"cacheRead"`
+			CacheWrite int64 `json:"cacheWrite"`
+		} `json:"usage"`
+		IsError bool `json:"isError"`
 	} `json:"message"`
 }
 
@@ -61,6 +67,15 @@ func parsePiWire(name string, r io.Reader) (trace.Trace, error) {
 			switch ev.Message.Role {
 			case "assistant":
 				last = &ev
+				if u := ev.Message.Usage; u != nil {
+					if t.Usage == nil {
+						t.Usage = &trace.Usage{}
+					}
+					t.Usage.InputTokens += u.Input
+					t.Usage.OutputTokens += u.Output
+					t.Usage.CacheReadTokens += u.CacheRead
+					t.Usage.CacheWriteTokens += u.CacheWrite
+				}
 				for _, b := range blocks {
 					switch b.Type {
 					case "text":
