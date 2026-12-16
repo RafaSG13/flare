@@ -441,3 +441,91 @@ func TestSkillAndHesitationFindings(t *testing.T) {
 		t.Errorf("summaries %+v %+v, want context tokens and 0.5 redundant calls per sample for crowded", c[0], c[1])
 	}
 }
+
+// tokened builds samples of case id with the given scores and tokens.
+func tokened(label, id string, scores []float64, tokens []int64) report.Config {
+	c := scored(label, id, scores...)
+	for i := range c.Samples {
+		c.Samples[i].Metrics.Tokens.Total = tokens[i]
+	}
+	return c
+}
+
+func TestDiffDecisions(t *testing.T) {
+	ones, zeros := []float64{1, 1, 1, 1}, []float64{0, 0, 0, 0}
+	t1000, t500, t1010 := []int64{1000, 1000, 1000, 1000}, []int64{500, 500, 500, 500}, []int64{1010, 990, 1000, 1010}
+	tests := []struct {
+		name       string
+		base, cand report.Config
+		decision   string
+		reason     string
+	}{
+		{"higher score", tokened("b", "c", zeros, t1000), tokened("c", "c", ones, t1000), report.Adopt, "score is higher"},
+		{"lower score", tokened("b", "c", ones, t1000), tokened("c", "c", zeros, t500), report.Reject, "score is lower"},
+		{"same score, fewer tokens", tokened("b", "c", ones, t1000), tokened("c", "c", ones, t500), report.Adopt, "fewer tokens"},
+		{"same score, more tokens", tokened("b", "c", ones, t500), tokened("c", "c", ones, t1000), report.Reject, "more tokens"},
+		{"no difference", tokened("b", "c", ones, t1000), tokened("c", "c", ones, t1010), report.Reject, "no measurable difference"},
+		{"noisy score", tokened("b", "c", []float64{1, 0, 1, 0}, t1000), tokened("c", "c", []float64{1, 1, 0, 1}, t1000), report.Inconclusive, "cannot be told from noise"},
+		{"one sample", tokened("b", "c", []float64{1}, t1000), tokened("c", "c", []float64{0}, t1000), report.Inconclusive, "fewer than 2 samples"},
+	}
+	for _, tt := range tests {
+		d, err := report.Diff(tt.base, tt.cand, 0.03)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if d.Decision != tt.decision || !strings.Contains(d.Reason, tt.reason) {
+			t.Errorf("%s: %s (%s), want %s (%s)", tt.name, d.Decision, d.Reason, tt.decision, tt.reason)
+		}
+		if d.Decision == report.Inconclusive && d.MoreSamples < 1 {
+			t.Errorf("%s: inconclusive without asking for more samples", tt.name)
+		}
+	}
+}
+
+func TestDiffEvidence(t *testing.T) {
+	ok := evaluator.Result{Name: "answer", Passed: true}
+	bad := evaluator.Result{Name: "answer", Passed: false, Required: true}
+	skillBad := evaluator.Result{Name: "skill_used", Passed: false}
+	base := config("base", "e",
+		sample("a", 1, runlog.StatusPass, 1000, withResults(ok)),
+		sample("a", 2, runlog.StatusPass, 1000, withResults(ok)),
+		sample("b", 1, runlog.StatusFail, 1000, withResults(bad)),
+		sample("b", 2, runlog.StatusPass, 1000, withResults(ok)))
+	cand := config("cand", "e",
+		sample("a", 1, runlog.StatusFail, 1000, withResults(ok, skillBad)),
+		sample("a", 2, runlog.StatusFail, 1000, withResults(ok, skillBad)),
+		sample("b", 1, runlog.StatusPass, 1000, withResults(ok)),
+		sample("b", 2, runlog.StatusPass, 1000, withResults(ok)))
+	d, err := report.Diff(base, cand, 0.03)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byCase := map[string]report.CaseDelta{}
+	for _, cd := range d.ByCase {
+		byCase[cd.Case] = cd
+	}
+	if a := byCase["a"]; a.Diff != -0.5 || strings.Join(a.Broken, "") != "skill_used failed 0/2 -> 2/2" {
+		t.Errorf("case a %+v, want -0.5 with skill_used broken", a)
+	}
+	if b := byCase["b"]; b.Diff != 0.5 || strings.Join(b.Fixed, "") != "answer failed 1/2 -> 0/2" {
+		t.Errorf("case b %+v, want +0.5 with answer fixed", b)
+	}
+	if len(d.NewFindings) == 0 || !strings.Contains(d.NewFindings[0].Message, `evaluator "skill_used" failed`) {
+		t.Errorf("new findings %+v, want the skill_used failure", d.NewFindings)
+	}
+	if len(d.GoneFindings) == 0 {
+		t.Errorf("gone findings empty, want the answer failure and flakiness of case b")
+	}
+	var text bytes.Buffer
+	if err := d.WriteText(&text); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`candidate "cand" against baseline "base", 2 cases`, "decision: INCONCLUSIVE", "worse: skill_used failed 0/2 -> 2/2", "Findings only in the candidate"} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("text missing %q:\n%s", want, text.String())
+		}
+	}
+	if _, err := report.Diff(base, config("x", "other", sample("a", 1, runlog.StatusPass, 1)), 0.03); err == nil {
+		t.Error("Diff across experiments: no error")
+	}
+}

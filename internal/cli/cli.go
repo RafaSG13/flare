@@ -8,9 +8,10 @@ import (
 
 // Exit codes returned by Run and passed to os.Exit by main.
 const (
-	ExitOK    = 0 // success; every evaluator passed
-	ExitFail  = 1 // at least one evaluator failed
-	ExitError = 2 // usage, I/O or validation error
+	ExitOK           = 0 // success; every evaluator passed; compare: adopt the candidate
+	ExitFail         = 1 // at least one evaluator failed; compare: reject the candidate
+	ExitError        = 2 // usage, I/O or validation error
+	ExitInconclusive = 3 // compare: more samples are needed to decide
 )
 
 const usage = `usage: flare <command> [flags]
@@ -25,6 +26,8 @@ commands:
   metrics   [-json] <trace.json>...                    tool calls, tokens, sizes and latencies of traces
   report    [-format text|markdown|json] <run-dir>...  compare run directories of one experiment
   convert   -harness <name> [-case <id>] <raw.jsonl>   convert a raw harness stream to a trace
+  compare   [flags] <baseline-dir> <candidate-dir>     decide whether a candidate beats a baseline:
+                                                     exit 0 adopt, 1 reject, 3 inconclusive
   skills    [-json] <skills-dir|trace.json>...          find duplicated and overlapping skills
                                                      (exit 1 when there are any)
 
@@ -59,6 +62,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runReport(args[1:], stdout, stderr)
 	case "convert":
 		return runConvert(args[1:], stdout, stderr)
+	case "compare":
+		return runCompare(args[1:], stdout, stderr)
 	case "skills":
 		return runSkills(args[1:], stdout, stderr)
 	default:
