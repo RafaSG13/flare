@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
 
 // SchemaV1 identifies version 1 of the normalized trace format.
@@ -17,6 +18,24 @@ type Trace struct {
 	Harness string `json:"harness,omitempty"` // "claude-code", "omp", "pi"; informational
 	Output  string `json:"output"`            // final answer text of the agent
 	Steps   []Step `json:"steps"`             // in execution order
+	// Requests are the model API requests the harness made, in start order.
+	// Present only when the run went through the capture proxy.
+	Requests []Request `json:"requests,omitempty"`
+}
+
+// Request summarizes one HTTP request from the harness to the model API. The
+// raw request and response bodies are not part of the trace; they live in the
+// proxy's capture file.
+type Request struct {
+	Method        string    `json:"method"`
+	Path          string    `json:"path"` // path and query, without host
+	Status        int       `json:"status"`
+	Start         time.Time `json:"start"`
+	TTFBMs        float64   `json:"ttfb_ms"`     // request sent to first response body byte
+	DurationMs    float64   `json:"duration_ms"` // request sent to last response body byte
+	RequestBytes  int64     `json:"request_bytes"`
+	ResponseBytes int64     `json:"response_bytes"`
+	Error         string    `json:"error,omitempty"` // transport failure or interrupted body
 }
 
 // StepKind discriminates the payload of a Step.
