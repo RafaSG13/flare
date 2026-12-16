@@ -3,7 +3,7 @@
 ## Project Overview
 Flare is a Go CLI that evaluates and optimizes coding-agent harnesses (Claude Code, omp, pi). Pipeline: **Experiment** (cases + evaluators) → **Task** (run a harness with model/effort/temperature) → **Traces** (tool calls, thinking, skills, latencies) → **Metrics** → **Report**. It is built by iterations; see `ROADMAP.md`.
 
-**Status: iteration 3 (capture proxy).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: metrics, report. Do not assume they exist.
+**Status: iteration 4 (metrics).** Implemented: `internal/trace`, `internal/evaluator`, `internal/experiment`, `internal/harness` (claude-code, omp, pi), `internal/proxy`, `internal/metrics`, `internal/task`, `internal/cli` (`validate`, `evaluate`, `run`, `convert`). Not implemented: metrics, report. Do not assume they exist.
 
 ## Architecture & Data Flow
 Strict dependency direction, never reversed:
@@ -13,7 +13,7 @@ cmd/flare -> cli -> task -> harness -> trace
                         \-> proxy -> trace
                  \-> experiment -> evaluator -> trace
 ```
-`cli` also imports `harness` and `trace` directly.
+`metrics` imports only `trace`. `cli` also imports `harness`, `metrics`, `proxy` and `trace` directly.
 
 - `trace` imports nothing from the project; `evaluator` and `harness` import only `trace`; `experiment` imports `evaluator` and `trace`; `proxy` imports `trace`; `task` imports `harness`, `proxy` and `trace`.
 - `trace`, `evaluator`, `experiment` and `harness` are pure: no file I/O, no processes, only `io.Reader`. `proxy` only opens a local listener and dials the upstream. `task` is the only package that starts processes and copies directories (process start sits behind `task.Exec`). File access for experiments and traces lives in `cli`.
@@ -25,6 +25,12 @@ Flow: experiment JSON → `experiment.Load` → `task.Run` (copy workdir, run `h
 `task.Run` with `Spec.Upstream` starts one `proxy.Proxy` per run (127.0.0.1, random port) and sets `harness.Config.BaseURL` to it. Harnesses route traffic through `Cmd.Env` (`ANTHROPIC_BASE_URL` for claude-code and omp) or `Cmd.Files` (pi: a `proxy.ts` extension calling `registerProvider(<provider>, {baseUrl})`, loaded with `-e $FLARE_HOME/proxy.ts`). `task` materializes `Cmd.Files` in a private dir and expands `$FLARE_HOME`.
 - The proxy buffers the request body, strips `Accept-Encoding` (the transport negotiates gzip and hands over decoded bytes), streams the response with flushes, and records `ttfb_ms` (first response body byte) and `duration_ms`. Bodies are capped at `proxy.MaxBody`; byte counts are exact.
 - `Authorization`, `X-Api-Key`, cookies are redacted in records. `trace.Trace.Requests` holds summaries only; raw bodies go to `<case>.requests.jsonl`.
+
+## Metrics
+`metrics.Compute(trace.Trace) Metrics` is pure and derives everything from the trace; sections without data are `nil` (unknown), never zero.
+- Tokens: `Trace.Usage` (harness-reported total) wins; else the sum of `Request.Usage` (parsed by the proxy from Anthropic Messages responses: the last `message_delta` of a stream, else `message_start`); else unknown. claude-code's per-message `assistant` usage is a snapshot taken when the message starts and is NOT used: only the `result` event has final counts. omp/pi sum the per-message `usage` of `message_end`.
+- `Usage.InputTokens` excludes cache reads/writes; `Total` sums all four counters.
+- Latency stats (mean, p50, p95 nearest-rank, max) use `Request.DurationMs` / `TTFBMs`; failed requests are transport errors and status >= 400.
 
 ## Harness adapters
 `harness.Harness` = `Name`, `Command(cfg, prompt)`, `Parse(io.Reader)`. Registry in `internal/harness/harness.go`.
