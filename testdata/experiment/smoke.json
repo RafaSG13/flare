@@ -1,0 +1,17 @@
+{
+  "schema": "flare.experiment/v1",
+  "name": "smoke",
+  "description": "Harness-neutral check that a harness can read a file and answer",
+  "workdir": "../workdirs/go-mod",
+  "evaluators": [
+    { "type": "max_tool_calls", "max": 5 },
+    { "type": "no_tool_errors" }
+  ],
+  "cases": [
+    {
+      "id": "go-version",
+      "prompt": "Which Go version does this repository require? Read go.mod and answer with the version only.",
+      "evaluators": [ { "type": "contains", "value": "1.27.4" } ]
+    }
+  ]
+}

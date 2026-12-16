@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/RafaSG13/flare/internal/experiment"
 	"github.com/RafaSG13/flare/internal/trace"
 )
 
@@ -52,20 +53,25 @@ func runEvaluate(args []string, stdout, stderr io.Writer) int {
 	}
 
 	res := c.Evaluate(tr)
+	printCase(stdout, res, "")
+	if !res.Passed {
+		return ExitFail
+	}
+	return ExitOK
+}
+
+// printCase renders one case result; suffix is appended to the header line.
+func printCase(w io.Writer, res experiment.CaseResult, suffix string) {
 	passed := 0
 	for _, r := range res.Results {
 		if r.Passed {
 			passed++
 		}
 	}
-	fmt.Fprintf(stdout, "case %s: %s (%d/%d passed)\n", res.CaseID, status(res.Passed), passed, len(res.Results))
+	fmt.Fprintf(w, "case %s: %s (%d/%d passed)%s\n", res.CaseID, status(res.Passed), passed, len(res.Results), suffix)
 	for _, r := range res.Results {
-		fmt.Fprintf(stdout, "  %-4s  %-16s  %s\n", status(r.Passed), r.Name, r.Detail)
+		fmt.Fprintf(w, "  %-4s  %-16s  %s\n", status(r.Passed), r.Name, r.Detail)
 	}
-	if !res.Passed {
-		return ExitFail
-	}
-	return ExitOK
 }
 
 func status(passed bool) string {
