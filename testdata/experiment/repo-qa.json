@@ -1,0 +1,28 @@
+{
+  "schema": "flare.experiment/v1",
+  "name": "repo-qa",
+  "description": "Questions about this repository",
+  "evaluators": [
+    { "type": "max_tool_calls", "max": 10 },
+    { "type": "no_tool_errors" }
+  ],
+  "cases": [
+    {
+      "id": "go-version",
+      "prompt": "Which Go version does this repository require? Answer with the version only.",
+      "tags": ["simple"],
+      "evaluators": [
+        { "type": "contains", "value": "1.27.4" },
+        { "type": "tool_called", "name": "read-go-mod", "tool": "Read", "input_contains": "go.mod" }
+      ]
+    },
+    {
+      "id": "has-license",
+      "prompt": "Does this repository have a LICENSE file? Answer yes or no.",
+      "evaluators": [
+        { "type": "yes_no", "expected": "yes" },
+        { "type": "tool_not_called", "tool": "Bash" }
+      ]
+    }
+  ]
+}
