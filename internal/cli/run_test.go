@@ -2,7 +2,11 @@ package cli_test
 
 import (
 	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -184,5 +188,51 @@ func TestConvertErrors(t *testing.T) {
 				t.Errorf("stderr %q, want containing %q", stderr.String(), tt.want)
 			}
 		})
+	}
+}
+
+func TestRunCapturesRequests(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl not available")
+	}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"ok":1}`) }))
+	defer up.Close()
+
+	// The fake harness calls the API where ANTHROPIC_BASE_URL points, like omp does.
+	bin, _, _ := fakeHarness(t, `curl -s -X POST -d '{"q":1}' "$ANTHROPIC_BASE_URL/v1/messages" >/dev/null; cat `+ompRead)
+	exp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
+	out := t.TempDir()
+
+	var stdout, stderr bytes.Buffer
+	code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-upstream", up.URL, "-out", out, exp}, &stdout, &stderr)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), ", 1 requests (") {
+		t.Errorf("stdout missing the request summary:\n%s", stdout.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "go-version.requests.jsonl"))
+	if err != nil || !strings.Contains(string(raw), `"request_body":"{\"q\":1}"`) || !strings.Contains(string(raw), `"response_body":"{\"ok\":1}"`) {
+		t.Errorf("requests file %q (err %v), want the raw request and response", raw, err)
+	}
+	f, _ := os.Open(filepath.Join(out, "go-version.trace.json"))
+	defer f.Close()
+	tr, err := trace.Load(f)
+	if err != nil || len(tr.Requests) != 1 || tr.Requests[0].Path != "/v1/messages" || tr.Requests[0].Status != 200 {
+		t.Errorf("trace requests %+v (err %v), want the one captured call", tr.Requests, err)
+	}
+}
+
+func TestRunWithoutProxyDoesNotCapture(t *testing.T) {
+	bin, _, _ := fakeHarness(t, `echo "base=${ANTHROPIC_BASE_URL:-none}" >&2; cat `+ompRead)
+	exp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-proxy=false", "-out", out, exp}, &stdout, &stderr)
+	if code != cli.ExitOK || strings.Contains(stdout.String(), "requests (") {
+		t.Fatalf("exit %d, stdout %q", code, stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(out, "go-version.requests.jsonl")); !os.IsNotExist(err) {
+		t.Errorf("requests file exists without a proxy (stat err %v)", err)
 	}
 }
