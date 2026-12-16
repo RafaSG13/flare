@@ -1,0 +1,17 @@
+{
+  "schema": "flare.trace/v1",
+  "case_id": "go-version",
+  "harness": "claude-code",
+  "output": "1.27.4",
+  "duration_ms": 4500,
+  "usage": { "input_tokens": 4, "output_tokens": 106, "cache_read_tokens": 34800, "cache_write_tokens": 17000 },
+  "steps": [
+    { "kind": "tool_call", "tool": { "id": "t1", "name": "Read", "input": { "file_path": "/repo/go.mod" }, "output": "module x\ngo 1.27.4" } },
+    { "kind": "tool_call", "tool": { "id": "t2", "name": "Bash", "input": { "command": "false" }, "output": "exit 1", "is_error": true } },
+    { "kind": "text", "text": "1.27.4" }
+  ],
+  "requests": [
+    { "method": "POST", "path": "/v1/messages", "status": 200, "start": "2026-12-16T10:00:00Z", "ttfb_ms": 800, "duration_ms": 1000, "request_bytes": 2048, "response_bytes": 512, "model": "claude-haiku-5-5", "usage": { "input_tokens": 2, "output_tokens": 71 } },
+    { "method": "POST", "path": "/v1/messages", "status": 200, "start": "2026-12-16T10:00:02Z", "ttfb_ms": 400, "duration_ms": 600, "request_bytes": 4096, "response_bytes": 256, "model": "claude-haiku-5-5", "usage": { "input_tokens": 2, "output_tokens": 35 } }
+  ]
+}

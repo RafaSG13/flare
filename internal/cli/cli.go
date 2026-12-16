@@ -21,6 +21,7 @@ commands:
                                                      evaluate one trace against its case
   run       -harness <name> [flags] <experiment.json>  run every case through a harness
                                                      (claude-code, omp, pi), then evaluate
+  metrics   [-json] <trace.json>...                    tool calls, tokens, sizes and latencies of traces
   convert   -harness <name> [-case <id>] <raw.jsonl>   convert a raw harness stream to a trace
 
 flags:
@@ -48,6 +49,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runEvaluate(args[1:], stdout, stderr)
 	case "run":
 		return runRun(args[1:], stdout, stderr)
+	case "metrics":
+		return runMetrics(args[1:], stdout, stderr)
 	case "convert":
 		return runConvert(args[1:], stdout, stderr)
 	default:
