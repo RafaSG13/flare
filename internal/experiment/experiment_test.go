@@ -169,3 +169,17 @@ func TestEvaluate(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkdirInheritance(t *testing.T) {
+	in := `{"schema":"flare.experiment/v1","name":"n","workdir":"shared","evaluators":[{"type":"no_tool_errors"}],
+	"cases":[{"id":"a","prompt":"p"},{"id":"b","prompt":"p","workdir":"own"}]}`
+	exp, err := experiment.Load(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for i, want := range []string{"shared", "own"} {
+		if got := exp.Cases[i].Workdir; got != want {
+			t.Errorf("case %s workdir %q, want %q", exp.Cases[i].ID, got, want)
+		}
+	}
+}

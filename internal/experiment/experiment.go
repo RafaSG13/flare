@@ -26,6 +26,7 @@ type Case struct {
 	ID         string
 	Prompt     string
 	Tags       []string
+	Workdir    string                // template directory copied per run; case value, else experiment value; may be empty
 	Evaluators []evaluator.Evaluator // experiment-level first, then case-level
 }
 
@@ -40,6 +41,7 @@ type fileExperiment struct {
 	Schema      string            `json:"schema"`
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
+	Workdir     string            `json:"workdir"`
 	Evaluators  []json.RawMessage `json:"evaluators"`
 	Cases       []fileCase        `json:"cases"`
 }
@@ -48,6 +50,7 @@ type fileCase struct {
 	ID         string            `json:"id"`
 	Prompt     string            `json:"prompt"`
 	Tags       []string          `json:"tags"`
+	Workdir    string            `json:"workdir"`
 	Evaluators []json.RawMessage `json:"evaluators"`
 }
 
@@ -113,7 +116,11 @@ func Load(r io.Reader) (Experiment, error) {
 		if len(shared) == 0 && len(fc.Evaluators) == 0 {
 			addf("cases[%d] (%s): no evaluators", i, fc.ID)
 		}
-		cases = append(cases, Case{ID: fc.ID, Prompt: fc.Prompt, Tags: fc.Tags, Evaluators: evs})
+		workdir := fc.Workdir
+		if workdir == "" {
+			workdir = f.Workdir
+		}
+		cases = append(cases, Case{ID: fc.ID, Prompt: fc.Prompt, Tags: fc.Tags, Workdir: workdir, Evaluators: evs})
 	}
 
 	if len(errs) > 0 {
