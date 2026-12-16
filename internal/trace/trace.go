@@ -18,9 +18,27 @@ type Trace struct {
 	Harness string `json:"harness,omitempty"` // "claude-code", "omp", "pi"; informational
 	Output  string `json:"output"`            // final answer text of the agent
 	Steps   []Step `json:"steps"`             // in execution order
+	// Usage is the token usage of the whole run as reported by the harness.
+	Usage *Usage `json:"usage,omitempty"`
+	// DurationMs is the wall-clock time of the run, set by the runner.
+	DurationMs float64 `json:"duration_ms,omitempty"`
 	// Requests are the model API requests the harness made, in start order.
 	// Present only when the run went through the capture proxy.
 	Requests []Request `json:"requests,omitempty"`
+}
+
+// Usage counts tokens. Input excludes cached tokens, which are counted
+// separately, as in the Anthropic API.
+type Usage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64 `json:"cache_write_tokens,omitempty"`
+}
+
+// Total returns the sum of every token counter.
+func (u Usage) Total() int64 {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 // Request summarizes one HTTP request from the harness to the model API. The
@@ -36,6 +54,8 @@ type Request struct {
 	RequestBytes  int64     `json:"request_bytes"`
 	ResponseBytes int64     `json:"response_bytes"`
 	Error         string    `json:"error,omitempty"` // transport failure or interrupted body
+	Model         string    `json:"model,omitempty"` // model that served the request, when known
+	Usage         *Usage    `json:"usage,omitempty"` // tokens of this response, when the proxy could read them
 }
 
 // StepKind discriminates the payload of a Step.
