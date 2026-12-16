@@ -256,7 +256,7 @@ func TestRender(t *testing.T) {
 	if err := r.WriteMarkdown(&md); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 0.50 | 1/2 |", "| go-version | 0.50 (1/2) | 0.50 (1/2) 1E |", "- **high** claude-code haiku/low:"} {
+	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 0.50 | 0.00 to 1.00 | 1/2 |", "| go-version | 0.50 (1/2) | 0.50 (1/2) 1E |", "- **high** claude-code haiku/low:"} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("markdown missing %q:\n%s", want, md.String())
 		}
@@ -303,5 +303,68 @@ func TestRankingUsesPartialCredit(t *testing.T) {
 	}
 	if r.Configs[0].PassRate != 0 {
 		t.Errorf("pass rate %v, want 0: partial credit must not turn a failure into a pass", r.Configs[0].PassRate)
+	}
+}
+
+// scored builds samples whose evaluators give the listed scores for one case.
+func scored(label, caseID string, scores ...float64) report.Config {
+	var ss []report.Sample
+	for i, sc := range scores {
+		res := []evaluator.Result{{Name: "a", Passed: sc >= 1, Weight: 1}}
+		if sc > 0 && sc < 1 { // one passing and one failing evaluator weighted to hit sc
+			res = []evaluator.Result{{Name: "a", Passed: true, Weight: sc}, {Name: "b", Passed: false, Weight: 1 - sc}}
+		}
+		status := runlog.StatusPass
+		if sc < 1 {
+			status = runlog.StatusFail
+		}
+		ss = append(ss, sample(caseID, i+1, status, 1000, withResults(res...)))
+	}
+	return config(label, "e", ss...)
+}
+
+func TestComparisonSeparatesRealGapFromNoise(t *testing.T) {
+	good := scored("good", "c1", 1, 1, 1, 1)
+	bad := scored("bad", "c1", 0, 0, 0, 0)
+	r, err := report.Build([]report.Config{good, bad})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := r.Comparisons[0]; c.Leader != "good" || c.Verdict != "better" || c.MoreSamples != 0 || *c.Diff != 1 {
+		t.Errorf("clear gap: %+v, want good better by 1 with nothing to add", c)
+	}
+	if findKind(r, "noise", "bad", "") != nil {
+		t.Error("noise finding for a resolved comparison")
+	}
+
+	a := scored("a", "c1", 1, 0, 1, 0)
+	b := scored("b", "c1", 1, 0, 0, 0)
+	r, err = report.Build([]report.Config{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := r.Comparisons[0]
+	if c.Verdict != "inconclusive" || c.MoreSamples < 1 {
+		t.Errorf("noisy gap: %+v, want inconclusive with more samples requested", c)
+	}
+	if f := findKind(r, "noise", "b", ""); f == nil || f.Severity != report.Medium || !strings.Contains(f.Message, "cannot be told from noise") {
+		t.Errorf("noise finding %+v, want a medium finding", f)
+	}
+}
+
+func TestComparisonNeedsTwoSamplesPerCase(t *testing.T) {
+	r, err := report.Build([]report.Config{scored("a", "c1", 1), scored("b", "c1", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := r.Comparisons[0]
+	if c.Diff != nil || c.Verdict != "inconclusive" || c.MoreSamples != 1 || c.PerCase != 1 {
+		t.Errorf("one sample per case: %+v, want no interval and 1 more sample requested", c)
+	}
+	if r.Configs[0].ScoreLo != nil {
+		t.Error("score interval with one sample per case")
+	}
+	if f := findKind(r, "noise", "b", ""); f == nil || !strings.Contains(f.Message, "too few") {
+		t.Errorf("noise finding %+v, want one about too few samples", f)
 	}
 }

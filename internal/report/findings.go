@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/RafaSG13/flare/internal/runlog"
+	"github.com/RafaSG13/flare/internal/stats"
 )
 
 // Severities, most important first.
@@ -42,7 +43,7 @@ type Finding struct {
 
 // findings derives the findings from ranked summaries and their samples (both
 // in rank order).
-func findings(sums []Summary, samples [][]Sample, cases []string) []Finding {
+func findings(sums []Summary, samples [][]Sample, cases []string, comps []Comparison) []Finding {
 	var out []Finding
 	for i, s := range sums {
 		out = append(out, runErrors(s, samples[i])...)
@@ -55,6 +56,7 @@ func findings(sums []Summary, samples [][]Sample, cases []string) []Finding {
 		out = append(out, apiShare(s)...)
 	}
 	out = append(out, comparison(sums)...)
+	out = append(out, noise(comps)...)
 
 	rank := map[string]int{High: 0, Medium: 1, Low: 2}
 	sort.SliceStable(out, func(a, b int) bool { return rank[out[a].Severity] < rank[out[b].Severity] })
@@ -270,6 +272,37 @@ func comparison(sums []Summary) []Finding {
 		}
 	}
 	return out
+}
+
+// noise flags configurations whose gap to the leader the data cannot separate
+// from chance, so the ranking between them should not be trusted.
+func noise(comps []Comparison) []Finding {
+	var out []Finding
+	for _, c := range comps {
+		if c.Verdict != stats.Inconclusive {
+			continue
+		}
+		if c.Diff == nil {
+			out = append(out, Finding{Medium, "noise", c.Other, "", fmt.Sprintf(
+				"%d sample(s) per case is too few to compare with %q: at least %d are needed for an interval (flare run -more)", c.PerCase, c.Leader, stats.MinPerCase)})
+			continue
+		}
+		out = append(out, Finding{Medium, "noise", c.Other, "", fmt.Sprintf(
+			"the score gap to %q (%+.2f, 95%% interval %+.2f to %+.2f) cannot be told from noise; %s would settle it",
+			c.Leader, *c.Diff, *c.Lo, *c.Hi, moreText(c.MoreSamples))})
+	}
+	return out
+}
+
+// moreText writes an estimate of extra samples per case, flagging the cap.
+func moreText(n int) string {
+	if n >= stats.MaxMore {
+		return fmt.Sprintf("%d or more extra samples per case", stats.MaxMore)
+	}
+	if n == 1 {
+		return "about 1 more sample per case"
+	}
+	return fmt.Sprintf("about %d more samples per case", n)
 }
 
 func moreLess(a, b float64) string {
