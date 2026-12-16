@@ -32,9 +32,9 @@ func TestTools(t *testing.T) {
 		t.Errorf("tools %+v, want 5 calls, 2 errors, rate 0.4, 1 thinking step", m.Tools)
 	}
 	want := []metrics.ToolStat{
-		{Name: "Read", Calls: 2, Errors: 1, ErrorRate: 0.5},
+		{Name: "Read", Calls: 2, Errors: 1, ErrorRate: 0.5, OutputBytes: 8},
 		{Name: "Skill", Calls: 2},
-		{Name: "Bash", Calls: 1, Errors: 1, ErrorRate: 1},
+		{Name: "Bash", Calls: 1, Errors: 1, ErrorRate: 1, OutputBytes: 4},
 	}
 	if !reflect.DeepEqual(m.Tools.ByTool, want) {
 		t.Errorf("by tool %+v, want %+v", m.Tools.ByTool, want)

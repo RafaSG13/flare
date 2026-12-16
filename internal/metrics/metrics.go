@@ -36,6 +36,8 @@ type ToolStat struct {
 	Calls     int     `json:"calls"`
 	Errors    int     `json:"errors"`
 	ErrorRate float64 `json:"error_rate"`
+	// OutputBytes is what the tool returned to the agent, summed over its calls.
+	OutputBytes int `json:"output_bytes"`
 }
 
 // Tokens is the run's token usage. Source says where it comes from: "harness"
@@ -112,6 +114,7 @@ func Compute(t trace.Trace) Metrics {
 				seenSkill[c.Skill] = true
 				m.Tools.Skills = append(m.Tools.Skills, c.Skill)
 			}
+			st.OutputBytes += len(c.Output)
 			m.Size.ToolInput += len(c.Input)
 			m.Size.ToolOutput += len(c.Output)
 		}
