@@ -1,7 +1,7 @@
 {
   "schema": "flare.experiment/v1",
   "name": "repo-tour",
-  "description": "Cases tagged train are for optimizing a harness, holdout for confirming a change on cases it was not tuned on. Eight small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, a skill, and a skill that competes with a similar one (use-skill-crowded runs in its own workdir with two overlapping greeting skills). Evaluators are harness-neutral.",
+  "description": "Cases tagged train are for optimizing a harness, validation for accepting a change on cases it was not tuned on, test for one final report. Eight small tasks over a tiny Go module: reading, counting, spotting a bug, following code across files, a question that needs no tools, a skill, and a skill that competes with a similar one (use-skill-crowded runs in its own workdir with two overlapping greeting skills). Evaluators are harness-neutral.",
   "workdir": "../workdirs/mini-repo",
   "evaluators": [
     { "type": "no_tool_errors" },
@@ -16,7 +16,7 @@
     },
     {
       "id": "has-license",
-      "tags": ["holdout"],
+      "tags": ["validation"],
       "prompt": "Does this repository contain a LICENSE file? Answer yes or no.",
       "evaluators": [ { "type": "yes_no", "expected": "yes", "required": true } ]
     },
@@ -28,13 +28,13 @@
     },
     {
       "id": "find-bug",
-      "tags": ["train"],
+      "tags": ["validation"],
       "prompt": "One function in util/strings.go panics when called with an empty string. Which one? Answer with the function name only.",
       "evaluators": [ { "type": "regex", "pattern": "^\\W*Last\\W*$", "required": true } ]
     },
     {
       "id": "program-output",
-      "tags": ["holdout"],
+      "tags": ["test"],
       "prompt": "What does `go run .` print when run with no arguments? Answer with the exact output only.",
       "evaluators": [ { "type": "exact", "value": "HELLO, WORLD!", "required": true } ]
     },

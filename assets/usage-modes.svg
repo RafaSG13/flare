@@ -47,7 +47,7 @@
   <rect class="source" x="518" y="96" width="450" height="76" rx="10"/>
   <text class="label" x="743.0" y="122" text-anchor="middle">You write or pick an experiment</text>
   <text class="code" x="743.0" y="145" text-anchor="middle">flare validate exp.json</text>
-  <text class="note" x="743.0" y="165" text-anchor="middle">cases tagged train and holdout</text>
+  <text class="note" x="743.0" y="165" text-anchor="middle">cases tagged train, validation and test</text>
   <rect class="step" x="518" y="196" width="450" height="76" rx="10"/>
   <text class="label" x="743.0" y="222" text-anchor="middle">You run it, several samples</text>
   <text class="code" x="743.0" y="245" text-anchor="middle">flare run -n 5 | -budget 30</text>

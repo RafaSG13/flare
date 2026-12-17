@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="100%" role="img" aria-label="Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: confirm on holdout, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.">
-<title>Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: confirm on holdout, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="100%" role="img" aria-label="Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: validate with -guard, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.">
+<title>Optimization loop: take a baseline on the train cases, read the findings, write one hypothesis and make one change, run the candidate against the baseline, then flare compare. Exit 0 adopt: validate with -guard, the candidate becomes the new baseline and the loop restarts at the findings. Exit 1 reject: discard the change and go back to the findings. Exit 3 inconclusive: add samples once with -more and compare again.</title>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0891b2"/></marker>
 <style>
@@ -82,9 +82,9 @@
   <text class="note" x="880" y="352" text-anchor="middle">then compare again</text>
   <path class="edge" d="M 668 332 L 668 372" marker-end="url(#arrow)"/>
   <rect class="step" x="582" y="372" width="172" height="84" rx="10"/>
-  <text class="label" x="668.0" y="398" text-anchor="middle">Confirm on holdout</text>
-  <text class="code" x="668.0" y="421" text-anchor="middle">flare run -tag holdout</text>
-  <text class="code" x="668.0" y="438" text-anchor="middle">-n 3, then compare</text>
+  <text class="label" x="668.0" y="398" text-anchor="middle">Validate</text>
+  <text class="code" x="668.0" y="421" text-anchor="middle">flare run -tag validation</text>
+  <text class="code" x="668.0" y="438" text-anchor="middle">-n 3, compare -guard</text>
   <path class="edge" d="M 582 414 L 536 414" marker-end="url(#arrow)"/>
   <rect class="core" x="336" y="372" width="200" height="84" rx="10"/>
   <text class="label" x="436.0" y="398" text-anchor="middle">New baseline</text>

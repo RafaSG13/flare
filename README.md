@@ -132,11 +132,13 @@ summary: 1/1 samples passed, 0 failed, 0 errors (omp haiku/low)
 | `flare convert -harness <name> [-case <id>] <raw.jsonl>` | convert a raw harness stream to a trace |
 | `flare compare [flags] <baseline-dir> <candidate-dir>` | decide whether a candidate beats a baseline |
 | `flare skills [-json] <skills-dir\|trace.json>...` | find duplicated and overlapping skills |
+| `flare leak [-json] <base-exp.json> <cand-exp.json>` | find case answers or prompts copied into the lines a candidate's workdir adds |
+| `flare split [-seed N] [-validation F] [-test F] -out <new.json> <experiment.json>` | tag the cases train, validation and test, at random |
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | success (`compare`: adopt) |
-| `1` | an evaluator failed (`compare`: reject; `skills`: overlaps or duplicates found) |
+| `1` | an evaluator failed (`compare`: reject; `skills`: overlaps or duplicates found; `leak`: copied answers or prompts found) |
 | `2` | usage, I/O or validation error |
 | `3` | `compare` only: inconclusive, more samples needed |
 
@@ -178,7 +180,7 @@ Ranking (best first: score, then pass rate, fewer errors, tokens, time)
   1  omp haiku/low          1.00   1.00 to 1.00  3/3     0       1.0         0%         39.9k   ...
   2  claude-code haiku/low  1.00   1.00 to 1.00  3/3     0       1.0         0%         49.4k   ...
 
-Is the ranking real? (score of the leader minus each other configuration; 95% bootstrap interval over samples, cases taken as fixed)
+Is the ranking real? (score of the leader minus each other configuration; 95% bootstrap interval over samples and cases)
   omp haiku/low vs claude-code haiku/low: +0.00 (+0.00 to +0.00), equivalent (inside the 0.03 margin)
 
 What to optimize
@@ -196,7 +198,7 @@ The findings are rules with fixed thresholds, and each one quotes its evidence: 
 
 Each evaluator may carry `"weight"` (default 1) and `"required": true`. A sample's **score** is the weighted fraction of evaluators that passed, from 0 to 1 (1 is a ten), or 0 when a required evaluator failed or the run did not finish. A case's score is the mean over its samples; a configuration's, the mean over cases. Mark the evaluators that decide whether the answer is right as `required`, and leave hygiene checks (`no_tool_errors`, `max_tool_calls`) as weighted: a correct answer reached clumsily scores below 1, a wrong one scores 0. A continuous score also needs fewer samples than pass/fail for the same precision.
 
-Runs are noisy, so the report gives each score a 95% bootstrap interval and compares every configuration with the leader case by case (the difficulty of a case cancels out). A gap is *better*, *worse*, *equivalent* (inside a 0.03 margin) or *inconclusive*, and an inconclusive gap says how many more samples per case would settle it. Intervals need at least 2 samples per case, treat the cases as fixed (they say how a configuration does on these cases, not on tasks in general) and are not corrected for stopping early.
+Runs are noisy, so the report gives each score a 95% bootstrap interval and compares every configuration with the leader case by case (the difficulty of a case cancels out). A gap is *better*, *worse*, *equivalent* (inside a 0.03 margin) or *inconclusive*, and an inconclusive gap says how many more samples per case would settle it. Intervals need at least 3 samples per case. They are hierarchical: they resample the cases too, so they say how a configuration does on new cases like these. When the gap depends on which cases are drawn (a gain on one case out of six), more samples will not settle it, only more cases would, and the report says so. `flare run -fixed-cases` and `flare compare -fixed-cases` judge on the named cases only, for a change aimed at them. Intermediate stops of `-vs` use a 99% level, and `flare compare -journal` raises the level with every comparison of the same experiment it has recorded (Bonferroni: 95%, 97.5%, 98.3%, …).
 
 Samples cost money, so you do not have to guess `-n`:
 
@@ -204,7 +206,7 @@ Samples cost money, so you do not have to guess `-n`:
 # add samples to an existing run, same configuration
 ./bin/flare run -harness omp -model haiku -effort low -out runs/omp -more -n 3 testdata/experiment/repo-tour.json
 
-# spend at most 40 samples, after 2 per case the rest go where scores are noisiest;
+# spend at most 40 samples, after 3 per case the rest go where scores are noisiest;
 # stop early once the score is known to within ±0.05 ...
 ./bin/flare run -harness omp -model haiku -out runs/omp -budget 40 -target-ci 0.05 testdata/experiment/repo-tour.json
 # ... or once the gap to other runs is settled
@@ -215,7 +217,9 @@ With `-budget`, each extra sample goes to the case where it lowers the uncertain
 
 Two more limits keep the bill down:
 - `-max-tokens N` stops starting samples once the samples of that invocation have used N tokens. A sample that is already running finishes.
-- `-tag t` / `-exclude-tag t` run a subset of the cases. `repo-tour` tags its cases `train` (to tune on) and `holdout` (to confirm on).
+- `-tag t` / `-exclude-tag t` run a subset of the cases. `repo-tour` tags its cases `train` (to tune on), `validation` (to accept a change on) and `test` (for one final report). `flare split -out new.json <experiment>` tags the cases of any experiment that way, at random and reproducibly.
+
+A case may list `variants`: other wordings of its prompt. Samples rotate through the prompt and its variants (sample 1 the prompt, sample 2 the first variant, …), the same way in every configuration, and `run.json` records which variant each sample got. Every run also records a fingerprint of each case's prompt, variants and evaluators and of its workdir template; `flare report`, `compare` and `run -vs` refuse runs whose cases were scored differently, and `run -more` refuses a case that changed since the run started.
 
 ### Too much context, competing skills, hesitation
 
@@ -253,16 +257,18 @@ The overlap is lexical, so it flags candidates to read, not proven conflicts. `t
 
 | decision | when |
 |---|---|
-| adopt | the score is higher; or the score is the same within 0.03 and the candidate uses fewer tokens (a gap of 5% or more) |
-| reject | the score is lower; or there is no gain |
-| inconclusive | more samples are needed; the output says how many per case |
+| adopt | the score is higher; or the score is the same within 0.03 and the candidate uses fewer tokens (a gap of 5% or more); and no case regressed |
+| reject | the score is lower; or there is no gain; or some case regressed (every candidate sample scored below every baseline sample) |
+| inconclusive | more samples are needed (the output says how many per case), or the difference depends on which cases are drawn and more samples will not help |
 
 It also prints the evidence for the next idea:
 - the per-sample means side by side;
 - the cases ordered by score change, with the evaluators that broke or got fixed;
 - the findings that appeared or disappeared.
 
-`-journal file.jsonl -note "hypothesis"` appends every decision to a log.
+`-guard` is the validation mode: it adopts when the score is not lower (better or equivalent) and no case regressed, and ignores tokens.
+
+`-journal file.jsonl -note "hypothesis"` appends every decision to a log. Every entry of the journal for the same experiment counts as another look at the data, so the confidence level of the next comparisons rises accordingly.
 
 ```sh
 ./bin/flare run -harness omp -model haiku -tag train -budget 30 -max-tokens 1500000 -label base -out runs/base testdata/experiment/repo-tour.json
@@ -273,18 +279,20 @@ It also prints the evidence for the next idea:
 ### Let an agent optimize the harness
 
 <p align="center">
-  <img src="assets/optimization-loop.svg" alt="The optimization loop: baseline on the train cases, read the findings, one change from one hypothesis, run the candidate against the baseline, then flare compare. Exit 0 adopts: confirm on holdout, then the candidate becomes the new baseline. Exit 1 rejects: back to the findings. Exit 3 is inconclusive: add samples once with -more and compare again" width="100%">
+  <img src="assets/optimization-loop.svg" alt="The optimization loop: baseline on the train cases, read the findings, one change from one hypothesis, run the candidate against the baseline, then flare compare. Exit 0 adopts: validate with -guard, then the candidate becomes the new baseline. Exit 1 rejects: back to the findings. Exit 3 is inconclusive: add samples once with -more and compare again" width="100%">
 </p>
 
 `skills/flare-optimize/SKILL.md` teaches a coding agent the loop:
-1. Take a baseline.
+1. Take a baseline on the `train` cases, and another on `validation`.
 2. Read the findings.
 3. Write one hypothesis that cites the evidence.
-4. Change one thing.
+4. Change one thing, and check it with `flare leak` for case answers or prompts copied into the workdir.
 5. Run the candidate with `-vs`.
 6. Decide with `flare compare`.
-7. Confirm on the `holdout` cases.
-8. Keep a journal.
+7. Validate with `flare compare -guard` on the `validation` cases.
+8. Re-measure the adopted configuration from scratch, and ablate changes that stopped mattering.
+9. Report once on the `test` cases.
+10. Keep a journal.
 
 The skill also has rules against tuning on the test or re-running a comparison until it says "better". To install it, see [From your harness](#from-your-harness).
 
