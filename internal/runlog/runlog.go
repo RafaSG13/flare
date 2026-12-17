@@ -33,14 +33,24 @@ type Manifest struct {
 	Proxy       bool      `json:"proxy"`
 	Started     time.Time `json:"started"`
 	Samples     int       `json:"samples"` // highest sample number of any case
-	Cases       []Case    `json:"cases"`
+	// Setup is what each case id was run with; absent in runs made before
+	// fingerprints existed.
+	Setup map[string]CaseSetup `json:"setup,omitempty"`
+	Cases []Case               `json:"cases"`
+}
+
+// CaseSetup identifies what a case was run with.
+type CaseSetup struct {
+	Spec    string `json:"spec"`              // experiment.Case.Fingerprint
+	Workdir string `json:"workdir,omitempty"` // hash of the workdir template; empty without one
 }
 
 // Case is one sample of one case. File names are relative to the manifest's
 // directory and empty when the file was not produced.
 type Case struct {
 	ID         string             `json:"id"`
-	Sample     int                `json:"sample"` // 1-based
+	Sample     int                `json:"sample"`            // 1-based
+	Variant    int                `json:"variant,omitempty"` // 0: the case prompt, i > 0: its i-th variant
 	Status     string             `json:"status"`
 	Error      string             `json:"error,omitempty"`
 	Results    []evaluator.Result `json:"results,omitempty"`

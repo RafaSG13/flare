@@ -358,13 +358,13 @@ func TestRunManifestRecordsErrorsAndFailures(t *testing.T) {
 }
 
 func TestReportComparesRuns(t *testing.T) {
-	bin, _, _ := fakeHarness(t, "cat "+ompRead)
-	passExp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
-	failExp := experimentDir(t, `{"type":"contains","value":"9.9.9"}`)
+	rightBin, _, _ := fakeHarness(t, "cat "+ompRead)
+	wrongBin, _, _ := fakeHarness(t, "sed 's/1\\.27\\.4/9.9.9/g' "+ompRead)
+	exp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
 	good, bad := t.TempDir(), t.TempDir()
 	var stdout, stderr bytes.Buffer
-	for _, r := range []struct{ dir, exp, label string }{{good, passExp, "good"}, {bad, failExp, "bad"}} {
-		cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-n", "2", "-label", r.label, "-proxy=false", "-out", r.dir, r.exp}, &stdout, &stderr)
+	for _, r := range []struct{ dir, bin, label string }{{good, rightBin, "good"}, {bad, wrongBin, "bad"}} {
+		cli.Run([]string{"run", "-harness", "omp", "-bin", r.bin, "-n", "2", "-label", r.label, "-proxy=false", "-out", r.dir, exp}, &stdout, &stderr)
 	}
 
 	stdout.Reset()
@@ -378,7 +378,7 @@ func TestReportComparesRuns(t *testing.T) {
 		"  1  good",
 		"  2  bad",
 		"2/2",
-		`bad, case go-version: evaluator "contains" failed in 2 of 2 samples: output does not contain "9.9.9"`,
+		`bad, case go-version: evaluator "contains" failed in 2 of 2 samples: output does not contain "1.27.4"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report missing %q:\n%s", want, out)
@@ -554,12 +554,12 @@ func TestRunAdaptiveStopsWhenTheIntervalIsNarrowEnough(t *testing.T) {
 	exp := twoCaseExperiment(t)
 	out := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-budget", "40", "-target-ci", "0.3", exp}, &stdout, &stderr)
+	cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-budget", "40", "-target-ci", "0.4", exp}, &stdout, &stderr)
 	n := countByCase(loadRunDir(t, out))
-	if n["clean"]+n["noisy"] != 4 {
-		t.Errorf("samples %v, want only the pilot (4): the interval is already within ±0.3", n)
+	if n["clean"]+n["noisy"] != 6 {
+		t.Errorf("samples %v, want only the pilot (6): the interval is already within ±0.4", n)
 	}
-	if !strings.Contains(stdout.String(), "sampling: stopped after 4 samples (score interval is ±") {
+	if !strings.Contains(stdout.String(), "sampling: stopped after 6 samples (score interval is ±") {
 		t.Errorf("stdout:\n%s", stdout.String())
 	}
 }
@@ -589,16 +589,17 @@ func TestRunAdaptiveUsageErrors(t *testing.T) {
 func TestRunAdaptiveStopsWhenTheReferenceIsSettled(t *testing.T) {
 	exp := twoCaseExperiment(t)
 	wrong, _, _ := fakeHarness(t, "sed 's/1\\.27\\.4/9.9.9/g' "+ompRead)
+	right, _, _ := fakeHarness(t, "cat "+ompRead)
 	ref := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	cli.Run([]string{"run", "-harness", "omp", "-bin", wrong, "-out", ref, "-n", "2", "-label", "wrong", exp}, &stdout, &stderr)
+	cli.Run([]string{"run", "-harness", "omp", "-bin", wrong, "-out", ref, "-n", "3", "-label", "wrong", exp}, &stdout, &stderr)
 
 	out := t.TempDir()
 	stdout.Reset()
-	cli.Run([]string{"run", "-harness", "omp", "-bin", noisyHarness(t), "-out", out, "-budget", "40", "-vs", ref, exp}, &stdout, &stderr)
+	cli.Run([]string{"run", "-harness", "omp", "-bin", right, "-out", out, "-budget", "40", "-vs", ref, exp}, &stdout, &stderr)
 	n := countByCase(loadRunDir(t, out))
-	if n["clean"]+n["noisy"] != 4 {
-		t.Errorf("samples %v, want only the pilot (4): the gap to an all-wrong reference is already clear", n)
+	if n["clean"]+n["noisy"] != 6 {
+		t.Errorf("samples %v, want only the pilot (6): the gap to an all-wrong reference is already clear", n)
 	}
 	if !strings.Contains(stdout.String(), "reference 1 is settled") {
 		t.Errorf("stdout:\n%s", stdout.String())
@@ -648,5 +649,79 @@ func TestRunStopsAtTokenCap(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "token cap reached") {
 		t.Errorf("stdout:\n%s", stdout.String())
+	}
+}
+
+func TestRunMoreRefusesAChangedCase(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	exp := experimentDir(t, `{"type":"contains","value":"1.27.4"}`)
+	out := t.TempDir()
+	run := func(args ...string) (int, string) {
+		var stdout, stderr bytes.Buffer
+		code := cli.Run(append([]string{"run", "-harness", "omp", "-bin", bin, "-out", out}, append(args, exp)...), &stdout, &stderr)
+		return code, stderr.String()
+	}
+	if code, stderr := run(); code != cli.ExitOK {
+		t.Fatalf("first run: exit %d, stderr %q", code, stderr)
+	}
+	if code, stderr := run("-more"); code != cli.ExitOK {
+		t.Fatalf("-more of an unchanged case: exit %d, stderr %q", code, stderr)
+	}
+	expDir := filepath.Dir(exp)
+	writeFile(t, filepath.Join(expDir, "tpl", "AGENTS.md"), "a hint\n")
+	if code, stderr := run("-more"); code != cli.ExitError || !strings.Contains(stderr, "its workdir template differs") {
+		t.Errorf("-more after editing the template: exit %d stderr %q, want a refusal naming the workdir", code, stderr)
+	}
+	if err := os.Remove(filepath.Join(expDir, "tpl", "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, exp, strings.Replace(readFile(t, exp), "1.27.4", "1.27.5", 1))
+	if code, stderr := run("-more"); code != cli.ExitError || !strings.Contains(stderr, "its prompt, variants or evaluators differ") {
+		t.Errorf("-more after editing an evaluator: exit %d stderr %q, want a refusal naming the spec", code, stderr)
+	}
+}
+
+func TestRunVsRefusesAChangedSpec(t *testing.T) {
+	bin, _, _ := fakeHarness(t, "cat "+ompRead)
+	exp := twoCaseExperiment(t)
+	ref := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", ref, "-n", "3", exp}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("reference run: exit %d, stderr %q", code, stderr.String())
+	}
+	writeFile(t, exp, strings.Replace(readFile(t, exp), "noisy question", "an easier question", 1))
+	stderr.Reset()
+	code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", t.TempDir(), "-budget", "10", "-vs", ref, exp}, &stdout, &stderr)
+	if code != cli.ExitError || !strings.Contains(stderr.String(), `case "noisy" has different prompts or evaluators`) {
+		t.Errorf("-vs against a run with another prompt: exit %d stderr %q", code, stderr.String())
+	}
+}
+
+func TestRunRotatesPromptVariants(t *testing.T) {
+	bin, argsFile, _ := fakeHarness(t, "cat "+ompRead)
+	path := filepath.Join(t.TempDir(), "exp.json")
+	writeFile(t, path, `{"schema":"flare.experiment/v1","name":"e","cases":[
+		{"id":"c","prompt":"original wording","variants":["other wording"],"evaluators":[{"type":"contains","value":"1.27.4"}]}]}`)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-n", "2", path}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	m := loadRunDir(t, out)
+	if len(m.Cases) != 2 || m.Cases[0].Variant != 0 || m.Cases[1].Variant != 1 {
+		t.Errorf("samples %+v, want variants 0 then 1", m.Cases)
+	}
+	if args := readFile(t, argsFile); !strings.Contains(args, "other wording") {
+		t.Errorf("last sample's harness arguments %q, want the variant wording", args)
+	}
+	if m.Setup["c"].Spec == "" {
+		t.Errorf("manifest setup %+v, want a spec fingerprint", m.Setup)
+	}
+	stdout.Reset()
+	if code := cli.Run([]string{"run", "-harness", "omp", "-bin", bin, "-out", out, "-more", "-n", "1", path}, &stdout, &stderr); code != cli.ExitOK {
+		t.Fatalf("-more: exit %d, stderr %q", code, stderr.String())
+	}
+	if m := loadRunDir(t, out); len(m.Cases) != 3 || m.Cases[2].Variant != 0 {
+		t.Errorf("after -more: %+v, want the rotation to continue with the original prompt (sample 3)", m.Cases)
 	}
 }

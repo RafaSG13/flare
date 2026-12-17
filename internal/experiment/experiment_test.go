@@ -219,3 +219,100 @@ func mustLoad(t *testing.T, src string) experiment.Experiment {
 	}
 	return exp
 }
+
+func TestPromptForRotatesThroughVariants(t *testing.T) {
+	exp := mustLoad(t, `{"schema":"flare.experiment/v1","name":"e","evaluators":[{"type":"no_tool_errors"}],"cases":[
+		{"id":"a","prompt":"p0","variants":["p1","p2"]},{"id":"b","prompt":"q"}]}`)
+	a, b := exp.Cases[0], exp.Cases[1]
+	want := []struct {
+		prompt string
+		idx    int
+	}{{"p0", 0}, {"p1", 1}, {"p2", 2}, {"p0", 0}}
+	for k, w := range want {
+		if p, i := a.PromptFor(k + 1); p != w.prompt || i != w.idx {
+			t.Errorf("PromptFor(%d) = %q, %d, want %q, %d", k+1, p, i, w.prompt, w.idx)
+		}
+	}
+	if p, i := b.PromptFor(5); p != "q" || i != 0 {
+		t.Errorf("case without variants: PromptFor(5) = %q, %d, want q, 0", p, i)
+	}
+}
+
+func TestVariantErrors(t *testing.T) {
+	tests := []struct{ name, variants, want string }{
+		{"empty", `["ok", "  "]`, "cases[0] (a): variants[1] is empty"},
+		{"repeats the prompt", `["p"]`, "cases[0] (a): variants[0] repeats the prompt or another variant"},
+		{"repeats a variant", `["x", " x"]`, "cases[0] (a): variants[1] repeats the prompt or another variant"},
+	}
+	for _, tt := range tests {
+		src := `{"schema":"flare.experiment/v1","name":"e","evaluators":[{"type":"no_tool_errors"}],"cases":[{"id":"a","prompt":"p","variants":` + tt.variants + `}]}`
+		if _, err := experiment.Load(strings.NewReader(src)); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+}
+
+func TestFingerprint(t *testing.T) {
+	load := func(shared, caseEv, extra string) string {
+		src := `{"schema":"flare.experiment/v1","name":"e","evaluators":[` + shared + `],"cases":[{"id":"a","prompt":"p",` + extra + `"evaluators":[` + caseEv + `]}]}`
+		return mustLoad(t, src).Cases[0].Fingerprint
+	}
+	base := load(`{"type":"no_tool_errors"}`, `{"type":"contains","value":"1"}`, "")
+	if len(base) != 16 {
+		t.Fatalf("fingerprint %q, want 16 hex characters", base)
+	}
+	if got := load(`{ "type" : "no_tool_errors" }`, `{"type":"contains","value":"1"}`, `"tags":["x"],"workdir":"w",`); got != base {
+		t.Errorf("tags, workdir and whitespace changed the fingerprint: %s, want %s", got, base)
+	}
+	for name, got := range map[string]string{
+		"case evaluator":   load(`{"type":"no_tool_errors"}`, `{"type":"contains","value":"2"}`, ""),
+		"shared evaluator": load(`{"type":"max_tool_calls","max":3}`, `{"type":"contains","value":"1"}`, ""),
+		"variants":         load(`{"type":"no_tool_errors"}`, `{"type":"contains","value":"1"}`, `"variants":["q"],`),
+	} {
+		if got == base {
+			t.Errorf("changing the %s kept the fingerprint %s", name, base)
+		}
+	}
+}
+
+func TestSplit(t *testing.T) {
+	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	count := func(m map[string]string) map[string]int {
+		n := map[string]int{}
+		for _, tag := range m {
+			n[tag]++
+		}
+		return n
+	}
+	got, err := experiment.Split(ids, 1, 0.25, 0.25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(got); n[experiment.TagTrain] != 4 || n[experiment.TagValidation] != 2 || n[experiment.TagTest] != 2 || len(got) != 8 {
+		t.Errorf("8 ids: %v, want 4 train, 2 validation, 2 test", n)
+	}
+	again, _ := experiment.Split(ids, 1, 0.25, 0.25)
+	for id, tag := range got {
+		if again[id] != tag {
+			t.Errorf("same seed, case %s: %s then %s", id, tag, again[id])
+		}
+	}
+	if n := count(mustSplit(t, ids[:3], 0.25, 0.25)); n[experiment.TagTrain] != 1 || n[experiment.TagValidation] != 1 || n[experiment.TagTest] != 1 {
+		t.Errorf("3 ids: %v, want one of each", n)
+	}
+	if _, err := experiment.Split(ids[:2], 1, 0.25, 0.25); err == nil || !strings.Contains(err.Error(), "cannot fill") {
+		t.Errorf("2 ids: err = %v, want a cannot-fill error", err)
+	}
+	if _, err := experiment.Split(ids, 1, 0.5, 0.5); err == nil {
+		t.Error("fractions summing to 1: no error")
+	}
+}
+
+func mustSplit(t *testing.T, ids []string, v, te float64) map[string]string {
+	t.Helper()
+	m, err := experiment.Split(ids, 1, v, te)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}

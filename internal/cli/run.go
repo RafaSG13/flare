@@ -49,11 +49,12 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	label := fs.String("label", "", "name of this configuration in reports (default: harness, model and effort)")
 	more := fs.Bool("more", false, "continue the run in -out: keep its samples and add new ones (same configuration required)")
 	budget := fs.Int("budget", 0, "adaptive sampling: run at most this many samples in total, spent where scores are noisiest (instead of -n)")
-	pilot := fs.Int("pilot", 2, "adaptive sampling: samples per case before the budget is steered by variance")
+	pilot := fs.Int("pilot", stats.MinPerCase, "adaptive sampling: samples per case before the budget is steered by variance")
 	targetCI := fs.Float64("target-ci", 0, "adaptive sampling: stop once the score's 95% interval is at most ± this wide")
 	var vs stringList
 	fs.Var(&vs, "vs", "adaptive sampling: stop once the difference to this run directory is settled, repeatable")
 	margin := fs.Float64("margin", stats.DefaultMargin, "adaptive sampling: score difference counted as equivalent")
+	fixedCases := fs.Bool("fixed-cases", false, "adaptive sampling: judge -vs and -target-ci on these cases only (for a change aimed at named cases)")
 	var tags, excludeTags stringList
 	fs.Var(&tags, "tag", "run only the cases with this tag, repeatable (a case needs any one of them)")
 	fs.Var(&excludeTags, "exclude-tag", "skip the cases with this tag, repeatable")
@@ -75,8 +76,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return fail("-budget must be >= 1")
 	case adaptive && explicit["n"]:
 		return fail("-n and -budget are alternatives: -n runs a fixed number per case, -budget spends a total where it matters")
-	case !adaptive && (explicit["pilot"] || explicit["target-ci"] || explicit["margin"] || len(vs) > 0):
-		return fail("-pilot, -target-ci, -vs and -margin steer adaptive sampling and need -budget")
+	case !adaptive && (explicit["pilot"] || explicit["target-ci"] || explicit["margin"] || explicit["fixed-cases"] || len(vs) > 0):
+		return fail("-pilot, -target-ci, -vs, -fixed-cases and -margin steer adaptive sampling and need -budget")
 	case *pilot < 1:
 		return fail("-pilot must be >= 1")
 	case *targetCI < 0 || *margin < 0:
@@ -112,6 +113,11 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return fail("no case of experiment %q matches -case, -tag and -exclude-tag", exp.Name)
 	}
 
+	setup, err := caseSetups(cases, filepath.Dir(expPath))
+	if err != nil {
+		return fail("%v", err)
+	}
+
 	outDir := *out
 	if outDir == "" {
 		outDir = filepath.Join(".flare", "runs", time.Now().Format("20060102-150405")+"-"+h.Name())
@@ -120,7 +126,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 
 	manifest := runlog.Manifest{
 		Schema: runlog.SchemaV1, Experiment: exp.Name, Label: *label, Harness: h.Name(), Model: *model, Effort: *effort,
-		AutoApprove: *autoApprove, Args: extra, Proxy: *useProxy, Started: time.Now().UTC(), Samples: *samples,
+		AutoApprove: *autoApprove, Args: extra, Proxy: *useProxy, Started: time.Now().UTC(), Samples: *samples, Setup: setup,
 	}
 	if manifest.Label == "" {
 		manifest.Label = defaultLabel(h.Name(), *model, *effort, extra)
@@ -135,7 +141,25 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		if err := sameConfiguration(prev, manifest); err != nil {
 			return fail("-more: %v", err)
 		}
+		for _, c := range cases {
+			was, ok := prev.Setup[c.ID]
+			if !ok {
+				continue
+			}
+			switch now := setup[c.ID]; {
+			case was.Spec != now.Spec:
+				return fail("-more: case %q changed since the run started: its prompt, variants or evaluators differ", c.ID)
+			case was.Workdir != now.Workdir:
+				return fail("-more: case %q changed since the run started: its workdir template differs", c.ID)
+			}
+		}
 		manifest = prev
+		if manifest.Setup == nil {
+			manifest.Setup = map[string]runlog.CaseSetup{}
+		}
+		for id, s := range setup {
+			manifest.Setup[id] = s
+		}
 	case statErr == nil:
 		return fail("%s already holds a run: use -more to add samples to it or pick another -out", outDir)
 	}
@@ -163,7 +187,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	var stopReason string
 	if adaptive {
 		var stop sampling.Stop
-		stop.TargetHalfWidth, stop.Margin = *targetCI, *margin
+		stop.TargetHalfWidth, stop.Margin, stop.FixedCases = *targetCI, *margin, *fixedCases
 		for _, dir := range vs {
 			ref, err := loadManifest(dir)
 			if err != nil {
@@ -171,6 +195,11 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 			}
 			if ref.Experiment != exp.Name {
 				return fail("-vs: %s is a run of experiment %q, not %q", dir, ref.Experiment, exp.Name)
+			}
+			for _, c := range cases {
+				if was, ok := ref.Setup[c.ID]; ok && was.Spec != "" && was.Spec != setup[c.ID].Spec {
+					return fail("-vs: %s: case %q has different prompts or evaluators", dir, c.ID)
+				}
 			}
 			stop.Refs = append(stop.Refs, ref.Scores())
 		}
@@ -305,24 +334,20 @@ func (r *runner) addTokens(res task.Result, m *metrics.Metrics) {
 
 // sample runs c once more and records the outcome.
 func (r *runner) sample(c experiment.Case) {
-	template := c.Workdir
-	if template != "" && !filepath.IsAbs(template) {
-		template = filepath.Join(r.expDir, template)
-	}
-	spec := task.Spec{CaseID: c.ID, Prompt: c.Prompt, Template: template}
-	if r.useProxy {
-		spec.Upstream = r.upstream
-	}
-
 	r.total++
 	r.next[c.ID]++
 	k := r.next[c.ID]
+	prompt, variant := c.PromptFor(k)
+	spec := task.Spec{CaseID: c.ID, Prompt: prompt, Template: templateDir(r.expDir, c.Workdir)}
+	if r.useProxy {
+		spec.Upstream = r.upstream
+	}
 	name, display := fileName(c.ID), c.ID
 	if r.suffix {
 		name += "." + strconv.Itoa(k)
 		display = fmt.Sprintf("%s#%d", c.ID, k)
 	}
-	entry := runlog.Case{ID: c.ID, Sample: k}
+	entry := runlog.Case{ID: c.ID, Sample: k, Variant: variant}
 	defer func() {
 		r.manifest.Cases = append(r.manifest.Cases, entry)
 		r.scores[c.ID] = append(r.scores[c.ID], entry.Score())
@@ -380,6 +405,15 @@ func (r *runner) sample(c experiment.Case) {
 	} else {
 		entry.Metrics = name + ".metrics.json"
 	}
+}
+
+// templateDir resolves a case's workdir template against the experiment's
+// directory; empty stays empty.
+func templateDir(expDir, workdir string) string {
+	if workdir != "" && !filepath.IsAbs(workdir) {
+		return filepath.Join(expDir, workdir)
+	}
+	return workdir
 }
 
 // loadManifest reads the run.json of a run directory.
