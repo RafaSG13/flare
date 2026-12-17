@@ -150,3 +150,16 @@ func clip(s string) string {
 	}
 	return s
 }
+
+// Expected returns the literal strings ev requires in the output: the value of
+// an exact or contains evaluator. Other evaluators give no literal worth
+// looking for (not_contains, regex and yes_no hold no answer text).
+func Expected(ev Evaluator) []string {
+	switch e := ev.(type) {
+	case *exact:
+		return []string{e.Value}
+	case *contains:
+		return []string{e.Value}
+	}
+	return nil
+}
