@@ -86,6 +86,9 @@ type Comparison struct {
 	Verdict     stats.Verdict `json:"verdict"`
 	MoreSamples int           `json:"more_samples,omitempty"` // per case, to resolve an inconclusive difference
 	PerCase     int           `json:"per_case"`               // samples per case in the thinner of the two runs
+	// CasesLimited: more samples cannot settle the difference, it depends on
+	// which cases are drawn.
+	CasesLimited bool `json:"cases_limited,omitempty"`
 }
 
 // Cell is one configuration's samples of one case.
@@ -120,6 +123,11 @@ func Build(cfgs []Config) (Report, error) {
 	if len(cases) == 0 {
 		return Report{}, errors.New("report: the runs have no case in common")
 	}
+	setupWarnings, err := checkSetup(cfgs, cases)
+	if err != nil {
+		return Report{}, err
+	}
+	r.Warnings = append(r.Warnings, setupWarnings...)
 	inScope := map[string]bool{}
 	for _, c := range cases {
 		inScope[c] = true
@@ -182,7 +190,7 @@ func Build(cfgs []Config) (Report, error) {
 	groups := make([]stats.Groups, len(rankedSamples))
 	for i, ss := range rankedSamples {
 		groups[i] = scoreGroups(ss, cases)
-		if e, err := stats.MeanCI(groups[i]); err == nil {
+		if e, err := stats.MeanCI(groups[i], stats.Interval{}); err == nil {
 			r.Configs[i].ScoreLo, r.Configs[i].ScoreHi = &e.Lo, &e.Hi
 		}
 	}
@@ -208,6 +216,34 @@ func uniqueLabels(cfgs []Config, warnings *[]string) []string {
 		out[i] = l
 	}
 	return out
+}
+
+// checkSetup compares the case fingerprints of the runs. A case run with
+// different prompts or evaluators in two runs makes them incomparable (error);
+// runs without fingerprints, made before they existed, are only warned about.
+func checkSetup(cfgs []Config, cases []string) (warnings []string, err error) {
+	if len(cfgs) < 2 {
+		return nil, nil
+	}
+	for _, id := range cases {
+		spec := ""
+		for _, c := range cfgs {
+			s := c.Manifest.Setup[id].Spec
+			switch {
+			case s == "":
+			case spec == "":
+				spec = s
+			case s != spec:
+				return nil, fmt.Errorf("report: case %q was run with different prompts or evaluators: the runs are not comparable", id)
+			}
+		}
+	}
+	for _, c := range cfgs {
+		if c.Manifest.Setup == nil {
+			warnings = append(warnings, fmt.Sprintf("run %q has no case fingerprints (older flare run): prompts and evaluators were not checked", c.Manifest.Label))
+		}
+	}
+	return warnings, nil
 }
 
 // commonCases returns the case ids present in every config (in first-seen
@@ -387,13 +423,13 @@ func scoreGroups(ss []Sample, cases []string) stats.Groups {
 // samples in some case there is no interval, and the verdict asks for more.
 func compare(leader, other string, a, b stats.Groups) Comparison {
 	c := Comparison{Leader: leader, Other: other, Verdict: stats.Inconclusive, PerCase: min(a.MinSamples(), b.MinSamples())}
-	d, err := stats.DiffCI(a, b)
+	d, err := stats.DiffCI(a, b, stats.Interval{})
 	if err != nil {
 		c.MoreSamples = max(stats.MinPerCase-c.PerCase, 1)
 		return c
 	}
 	c.Diff, c.Lo, c.Hi = &d.Value, &d.Lo, &d.Hi
 	c.Verdict = stats.Judge(d, stats.DefaultMargin)
-	c.MoreSamples = stats.MoreSamples(d, stats.DefaultMargin, c.PerCase)
+	c.MoreSamples, c.CasesLimited = stats.MoreSamples(d, a, b, stats.DefaultMargin, stats.Interval{})
 	return c
 }

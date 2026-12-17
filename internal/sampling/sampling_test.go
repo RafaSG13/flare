@@ -1,6 +1,7 @@
 package sampling_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/RafaSG13/flare/internal/sampling"
@@ -93,5 +94,22 @@ func TestStop(t *testing.T) {
 		if got && why == "" {
 			t.Errorf("%s: stopped without a reason", tt.name)
 		}
+	}
+}
+
+func TestStopWhenTheDifferenceDependsOnTheCases(t *testing.T) {
+	ids := []string{"a", "b", "c", "d", "e", "f"}
+	own, ref := map[string][]float64{}, map[string][]float64{}
+	for _, id := range ids {
+		own[id], ref[id] = []float64{1, 1, 1}, []float64{1, 1, 1}
+	}
+	ref["a"] = []float64{0, 0, 0} // only one case differs
+	stop := sampling.Stop{Refs: []map[string][]float64{ref}, Margin: 0.03}
+	if ok, why := stop.Met(ids, own); !ok || !strings.Contains(why, "depends on the cases") {
+		t.Errorf("Met = %v (%q), want a stop saying more samples cannot settle it", ok, why)
+	}
+	stop.FixedCases = true
+	if ok, why := stop.Met(ids, own); !ok || !strings.Contains(why, "is settled") {
+		t.Errorf("fixed cases: Met = %v (%q), want the difference settled", ok, why)
 	}
 }

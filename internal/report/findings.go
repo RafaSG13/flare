@@ -299,6 +299,12 @@ func noise(comps []Comparison) []Finding {
 				"%d sample(s) per case is too few to compare with %q: at least %d are needed for an interval (flare run -more)", c.PerCase, c.Leader, stats.MinPerCase)})
 			continue
 		}
+		if c.CasesLimited {
+			out = append(out, Finding{Medium, "noise", c.Other, "", fmt.Sprintf(
+				"the score gap to %q (%+.2f, 95%% interval %+.2f to %+.2f) depends on which cases are drawn: more samples will not settle it, more cases would",
+				c.Leader, *c.Diff, *c.Lo, *c.Hi)})
+			continue
+		}
 		out = append(out, Finding{Medium, "noise", c.Other, "", fmt.Sprintf(
 			"the score gap to %q (%+.2f, 95%% interval %+.2f to %+.2f) cannot be told from noise; %s would settle it",
 			c.Leader, *c.Diff, *c.Lo, *c.Hi, moreText(c.MoreSamples))})

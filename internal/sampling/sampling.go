@@ -62,9 +62,13 @@ type Stop struct {
 	TargetHalfWidth float64
 	// Refs are the scores of other configurations to compare against (case id
 	// to sample scores). Sampling stops once the difference to every one of
-	// them is settled: better, worse or equivalent within Margin.
+	// them is settled: better, worse or equivalent within Margin. Those looks
+	// happen after every sample, so they use stats.InterimLevel.
 	Refs   []map[string][]float64
 	Margin float64
+	// FixedCases judges on these cases only, instead of treating them as a
+	// draw from a larger population (see stats.Interval).
+	FixedCases bool
 }
 
 // Active reports whether s has any condition.
@@ -79,7 +83,7 @@ func (s Stop) Met(ids []string, own map[string][]float64) (bool, string) {
 	}
 	var reasons []string
 	if s.TargetHalfWidth > 0 {
-		e, err := stats.MeanCI(groups(ids, own))
+		e, err := stats.MeanCI(groups(ids, own), stats.Interval{FixedCases: s.FixedCases})
 		if err != nil || e.HalfWidth() > s.TargetHalfWidth {
 			return false, ""
 		}
@@ -90,13 +94,19 @@ func (s Stop) Met(ids []string, own map[string][]float64) (bool, string) {
 		if len(common) == 0 {
 			return false, ""
 		}
-		d, err := stats.DiffCI(groups(common, own), groups(common, ref))
+		iv := stats.Interval{Level: stats.InterimLevel, FixedCases: s.FixedCases}
+		a, b := groups(common, own), groups(common, ref)
+		d, err := stats.DiffCI(a, b, iv)
 		if err != nil {
 			return false, ""
 		}
 		v := stats.Judge(d, s.Margin)
 		if v == stats.Inconclusive {
-			return false, ""
+			if _, limited := stats.MoreSamples(d, a, b, s.Margin, iv); !limited {
+				return false, ""
+			}
+			reasons = append(reasons, fmt.Sprintf("reference %d cannot be settled by more samples (%+.2f: the difference depends on the cases)", i+1, d.Value))
+			continue
 		}
 		reasons = append(reasons, fmt.Sprintf("reference %d is settled (%+.2f, %s)", i+1, d.Value, v))
 	}

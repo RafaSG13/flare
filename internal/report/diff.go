@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -34,11 +36,23 @@ type Delta struct {
 	Score Change `json:"score"`
 	// Tokens is candidate minus baseline tokens per sample; nil when some
 	// case lacks token counts for 2 finished samples in either run.
-	Tokens      *Change     `json:"tokens,omitempty"`
-	Decision    string      `json:"decision"`
-	Reason      string      `json:"reason"`
-	MoreSamples int         `json:"more_samples,omitempty"` // per case, when inconclusive
-	ByCase      []CaseDelta `json:"by_case"`                // largest score change first
+	Tokens      *Change `json:"tokens,omitempty"`
+	Decision    string  `json:"decision"`
+	Reason      string  `json:"reason"`
+	MoreSamples int     `json:"more_samples,omitempty"` // per case, when inconclusive
+	// Regressed lists the cases where every candidate sample scored below
+	// every baseline sample.
+	Regressed []string `json:"regressed,omitempty"`
+	// Level is the confidence level of the intervals.
+	Level float64 `json:"level"`
+	// FixedCases: the intervals cover only these cases, not new ones.
+	FixedCases bool `json:"fixed_cases,omitempty"`
+	// Guard: the candidate was judged for non-inferiority.
+	Guard bool `json:"guard,omitempty"`
+	// Looks is the number of comparisons of this experiment recorded so far,
+	// this one included. Set by the caller; it is what Level was corrected for.
+	Looks  int         `json:"looks,omitempty"`
+	ByCase []CaseDelta `json:"by_case"` // largest score change first
 	// NewFindings appear in the candidate's own report and not in the
 	// baseline's (matched by kind and case); GoneFindings the reverse.
 	NewFindings  []Finding `json:"new_findings,omitempty"`
@@ -46,7 +60,7 @@ type Delta struct {
 	Warnings     []string  `json:"warnings,omitempty"`
 }
 
-// Change is a paired difference with its 95% interval and verdict, from the
+// Change is a paired difference with its interval and verdict, from the
 // candidate's side: "better" means a higher value.
 type Change struct {
 	Diff        *float64      `json:"diff,omitempty"` // nil when some case has fewer than 2 samples
@@ -56,6 +70,11 @@ type Change struct {
 	Verdict     stats.Verdict `json:"verdict"`
 	MoreSamples int           `json:"more_samples,omitempty"`
 	PerCase     int           `json:"per_case"`
+	// Level is the confidence level of the interval.
+	Level float64 `json:"level"`
+	// CasesLimited: more samples cannot settle the difference, it depends on
+	// which cases are drawn.
+	CasesLimited bool `json:"cases_limited,omitempty"`
 }
 
 // CaseDelta is how one case changed. Fixed and Broken list the evaluators whose
@@ -71,9 +90,18 @@ type CaseDelta struct {
 	Broken          []string `json:"broken,omitempty"`
 }
 
-// Diff measures cand against base. margin is the score difference counted as
-// equivalent; token differences under 5% of the baseline count as none.
-func Diff(base, cand Config, margin float64) (Delta, error) {
+// DiffOptions sets how Diff judges a candidate.
+type DiffOptions struct {
+	Margin   float64        // score difference counted as equivalent
+	Interval stats.Interval // level and case treatment of every interval
+	// Guard judges non-inferiority, for validation runs: adopt when the
+	// score is not lower and no case regressed; tokens are ignored.
+	Guard bool
+}
+
+// Diff measures cand against base. Token differences under 5% of the baseline
+// count as none.
+func Diff(base, cand Config, opt DiffOptions) (Delta, error) {
 	if base.Manifest.Experiment != cand.Manifest.Experiment {
 		return Delta{}, fmt.Errorf("report: runs are of different experiments: %q and %q", base.Manifest.Experiment, cand.Manifest.Experiment)
 	}
@@ -85,6 +113,11 @@ func Diff(base, cand Config, margin float64) (Delta, error) {
 	if len(cases) == 0 {
 		return Delta{}, errors.New("report: the runs have no case in common")
 	}
+	setupWarnings, err := checkSetup([]Config{base, cand}, cases)
+	if err != nil {
+		return Delta{}, err
+	}
+	d.Warnings = append(d.Warnings, setupWarnings...)
 	d.Cases = cases
 	bs, cs := scope(base.Samples, cases), scope(cand.Samples, cases)
 	candLabel := cand.Manifest.Label
@@ -95,13 +128,19 @@ func Diff(base, cand Config, margin float64) (Delta, error) {
 	d.Baseline = summarize(base.Manifest.Label, base.Manifest, bs)
 	d.Candidate = summarize(candLabel, cand.Manifest, cs)
 
-	d.Score = change(scoreGroups(cs, cases), scoreGroups(bs, cases), margin)
+	d.Score = change(scoreGroups(cs, cases), scoreGroups(bs, cases), opt.Margin, opt.Interval)
+	d.Level, d.FixedCases, d.Guard = d.Score.Level, opt.Interval.FixedCases, opt.Guard
 	bt, ct := tokenGroups(bs, cases), tokenGroups(cs, cases)
-	if bt != nil && ct != nil && bt.Mean() > 0 {
-		t := change(ct, bt, tokenMargin*bt.Mean())
+	if !opt.Guard && bt != nil && ct != nil && bt.Mean() > 0 {
+		t := change(ct, bt, tokenMargin*bt.Mean(), opt.Interval)
 		d.Tokens = &t
 	}
-	d.Decision, d.Reason, d.MoreSamples = decide(d.Score, d.Tokens)
+	d.Regressed = regressed(bs, cs, cases)
+	d.Decision, d.Reason, d.MoreSamples = decide(d.Score, d.Tokens, opt.Guard)
+	if d.Decision == Adopt && len(d.Regressed) > 0 {
+		d.Decision, d.MoreSamples = Reject, 0
+		d.Reason = fmt.Sprintf("%s regressed: every candidate sample scored below every baseline sample", strings.Join(d.Regressed, ", "))
+	}
 
 	for _, id := range cases {
 		d.ByCase = append(d.ByCase, caseDelta(id, bs, cs))
@@ -112,6 +151,32 @@ func Diff(base, cand Config, margin float64) (Delta, error) {
 	cf := findings([]Summary{d.Candidate}, [][]Sample{cs}, cases, nil)
 	d.NewFindings, d.GoneFindings = only(cf, bf), only(bf, cf)
 	return d, nil
+}
+
+// regressed lists the cases where both runs have at least stats.MinPerCase
+// samples and every candidate sample scored below every baseline sample.
+func regressed(bs, cs []Sample, cases []string) []string {
+	var out []string
+	for _, id := range cases {
+		var b, c []float64
+		for _, s := range bs {
+			if s.Case.ID == id {
+				b = append(b, s.Case.Score())
+			}
+		}
+		for _, s := range cs {
+			if s.Case.ID == id {
+				c = append(c, s.Case.Score())
+			}
+		}
+		if len(b) < stats.MinPerCase || len(c) < stats.MinPerCase {
+			continue
+		}
+		if slices.Max(c) < slices.Min(b) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func scope(ss []Sample, cases []string) []Sample {
@@ -148,30 +213,39 @@ func tokenGroups(ss []Sample, cases []string) stats.Groups {
 	return g
 }
 
-func change(cand, base stats.Groups, margin float64) Change {
-	c := Change{Margin: margin, Verdict: stats.Inconclusive, PerCase: min(cand.MinSamples(), base.MinSamples())}
-	e, err := stats.DiffCI(cand, base)
+func change(cand, base stats.Groups, margin float64, iv stats.Interval) Change {
+	c := Change{Margin: margin, Verdict: stats.Inconclusive, PerCase: min(cand.MinSamples(), base.MinSamples()), Level: iv.Level}
+	if c.Level == 0 {
+		c.Level = stats.DefaultLevel
+	}
+	e, err := stats.DiffCI(cand, base, iv)
 	if err != nil {
 		c.MoreSamples = max(stats.MinPerCase-c.PerCase, 1)
 		return c
 	}
 	c.Diff, c.Lo, c.Hi = &e.Value, &e.Lo, &e.Hi
 	c.Verdict = stats.Judge(e, margin)
-	c.MoreSamples = stats.MoreSamples(e, margin, c.PerCase)
+	c.MoreSamples, c.CasesLimited = stats.MoreSamples(e, cand, base, margin, iv)
 	return c
 }
 
 // decide turns the score and token changes into a decision. Quality comes
 // first; at equal quality, fewer tokens is a gain.
-func decide(score Change, tokens *Change) (decision, reason string, more int) {
+func decide(score Change, tokens *Change, guard bool) (decision, reason string, more int) {
+	if guard && (score.Verdict == stats.Better || score.Verdict == stats.Equivalent) {
+		return Adopt, "the score is not lower (better or equivalent within the margin)", 0
+	}
 	switch score.Verdict {
 	case stats.Better:
 		return Adopt, "the score is higher", 0
 	case stats.Worse:
 		return Reject, "the score is lower", 0
 	case stats.Inconclusive:
+		if score.CasesLimited {
+			return Inconclusive, "the score difference depends on which cases are drawn: more samples will not settle it (more cases would, or -fixed-cases for a change aimed at named cases)", 0
+		}
 		if score.Diff == nil {
-			return Inconclusive, "fewer than 2 samples in some case: no interval yet", score.MoreSamples
+			return Inconclusive, fmt.Sprintf("fewer than %d samples in some case: no interval yet", stats.MinPerCase), score.MoreSamples
 		}
 		return Inconclusive, "the score difference cannot be told from noise yet", score.MoreSamples
 	}
@@ -300,11 +374,26 @@ func (d Delta) WriteText(w io.Writer) error {
 		fmt.Fprintf(&sb, " (%s; flare run -more)", moreText(d.MoreSamples))
 	}
 	sb.WriteString("\n")
+	if d.Looks > 1 {
+		fmt.Fprintf(&sb, "confidence: %s (comparison %d of this experiment in the journal)\n", levelText(d.Level), d.Looks)
+	}
+	if d.Guard {
+		sb.WriteString("mode: guard (non-inferiority)\n")
+	}
+	if d.FixedCases {
+		sb.WriteString("intervals: these cases only (-fixed-cases)\n")
+	}
+	if len(d.Regressed) > 0 {
+		fmt.Fprintf(&sb, "regressed: %s\n", strings.Join(d.Regressed, ", "))
+	}
 	fmt.Fprintf(&sb, "  score   %s\n", changeText(d.Score, func(f float64) string { return fmt.Sprintf("%+.2f", f) }))
-	if d.Tokens != nil {
+	switch {
+	case d.Tokens != nil:
 		fmt.Fprintf(&sb, "  tokens  per sample %s\n", changeText(*d.Tokens, signedCount))
-	} else {
-		sb.WriteString("  tokens  not compared: some case lacks token counts for 2 finished samples\n")
+	case d.Guard:
+		sb.WriteString("  tokens  ignored in guard mode\n")
+	default:
+		fmt.Fprintf(&sb, "  tokens  not compared: some case lacks token counts for %d finished samples\n", stats.MinPerCase)
 	}
 
 	sb.WriteString("\nPer sample (mean)\n")
@@ -373,10 +462,12 @@ func writeFindingList(sb *strings.Builder, title string, fs []Finding) {
 
 func changeText(c Change, f func(float64) string) string {
 	if c.Diff == nil {
-		return fmt.Sprintf("no interval yet (%d sample(s) per case, at least 2 needed)", c.PerCase)
+		return fmt.Sprintf("no interval yet (%d sample(s) per case, at least %d needed)", c.PerCase, stats.MinPerCase)
 	}
-	return fmt.Sprintf("%s (95%% interval %s to %s): %s", f(*c.Diff), f(*c.Lo), f(*c.Hi), changeVerdict(c.Verdict))
+	return fmt.Sprintf("%s (%s interval %s to %s): %s", f(*c.Diff), levelText(c.Level), f(*c.Lo), f(*c.Hi), changeVerdict(c.Verdict))
 }
+
+func levelText(level float64) string { return strconv.FormatFloat(level*100, 'f', -1, 64) + "%" }
 
 func changeVerdict(v stats.Verdict) string {
 	switch v {

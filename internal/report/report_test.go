@@ -11,6 +11,7 @@ import (
 	"github.com/RafaSG13/flare/internal/metrics"
 	"github.com/RafaSG13/flare/internal/report"
 	"github.com/RafaSG13/flare/internal/runlog"
+	"github.com/RafaSG13/flare/internal/stats"
 	"github.com/RafaSG13/flare/internal/trace"
 )
 
@@ -257,7 +258,7 @@ func TestRender(t *testing.T) {
 	if err := r.WriteMarkdown(&md); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 0.50 | 0.00 to 1.00 | 1/2 |", "| go-version | 0.50 (1/2) | 0.50 (1/2) 1E |", "- **high** claude-code haiku/low:"} {
+	for _, want := range []string{"# Flare report: smoke", "| 1 | omp haiku/low | 0.50 | - | 1/2 |", "| go-version | 0.50 (1/2) | 0.50 (1/2) 1E |", "- **high** claude-code haiku/low:"} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("markdown missing %q:\n%s", want, md.String())
 		}
@@ -353,17 +354,17 @@ func TestComparisonSeparatesRealGapFromNoise(t *testing.T) {
 	}
 }
 
-func TestComparisonNeedsTwoSamplesPerCase(t *testing.T) {
-	r, err := report.Build([]report.Config{scored("a", "c1", 1), scored("b", "c1", 0)})
+func TestComparisonNeedsThreeSamplesPerCase(t *testing.T) {
+	r, err := report.Build([]report.Config{scored("a", "c1", 1, 1), scored("b", "c1", 0, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := r.Comparisons[0]
-	if c.Diff != nil || c.Verdict != "inconclusive" || c.MoreSamples != 1 || c.PerCase != 1 {
-		t.Errorf("one sample per case: %+v, want no interval and 1 more sample requested", c)
+	if c.Diff != nil || c.Verdict != "inconclusive" || c.MoreSamples != 1 || c.PerCase != 2 {
+		t.Errorf("two samples per case: %+v, want no interval and 1 more sample requested", c)
 	}
 	if r.Configs[0].ScoreLo != nil {
-		t.Error("score interval with one sample per case")
+		t.Error("score interval with two samples per case")
 	}
 	if f := findKind(r, "noise", "b", ""); f == nil || !strings.Contains(f.Message, "too few") {
 		t.Errorf("noise finding %+v, want one about too few samples", f)
@@ -466,10 +467,10 @@ func TestDiffDecisions(t *testing.T) {
 		{"same score, more tokens", tokened("b", "c", ones, t500), tokened("c", "c", ones, t1000), report.Reject, "more tokens"},
 		{"no difference", tokened("b", "c", ones, t1000), tokened("c", "c", ones, t1010), report.Reject, "no measurable difference"},
 		{"noisy score", tokened("b", "c", []float64{1, 0, 1, 0}, t1000), tokened("c", "c", []float64{1, 1, 0, 1}, t1000), report.Inconclusive, "cannot be told from noise"},
-		{"one sample", tokened("b", "c", []float64{1}, t1000), tokened("c", "c", []float64{0}, t1000), report.Inconclusive, "fewer than 2 samples"},
+		{"one sample", tokened("b", "c", []float64{1}, t1000), tokened("c", "c", []float64{0}, t1000), report.Inconclusive, "fewer than 3 samples"},
 	}
 	for _, tt := range tests {
-		d, err := report.Diff(tt.base, tt.cand, 0.03)
+		d, err := report.Diff(tt.base, tt.cand, report.DiffOptions{Margin: 0.03})
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
@@ -496,7 +497,7 @@ func TestDiffEvidence(t *testing.T) {
 		sample("a", 2, runlog.StatusFail, 1000, withResults(ok, skillBad)),
 		sample("b", 1, runlog.StatusPass, 1000, withResults(ok)),
 		sample("b", 2, runlog.StatusPass, 1000, withResults(ok)))
-	d, err := report.Diff(base, cand, 0.03)
+	d, err := report.Diff(base, cand, report.DiffOptions{Margin: 0.03})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +526,7 @@ func TestDiffEvidence(t *testing.T) {
 			t.Errorf("text missing %q:\n%s", want, text.String())
 		}
 	}
-	if _, err := report.Diff(base, config("x", "other", sample("a", 1, runlog.StatusPass, 1)), 0.03); err == nil {
+	if _, err := report.Diff(base, config("x", "other", sample("a", 1, runlog.StatusPass, 1)), report.DiffOptions{Margin: 0.03}); err == nil {
 		t.Error("Diff across experiments: no error")
 	}
 }
@@ -545,5 +546,121 @@ func TestAdvertisedSkillsPerCase(t *testing.T) {
 	f := findKind(r, "skill-overlap", "c", "")
 	if f == nil || f.Severity != report.Low || !strings.Contains(f.Message, "greeter / welcomer") || !strings.HasSuffix(f.Message, "[in case crowded]") {
 		t.Errorf("overlap %+v, want a low finding for greeter / welcomer scoped to case crowded", f)
+	}
+}
+
+// multiCase joins the single-case configs of scores (in order) into one.
+func multiCase(label string, order []string, scores map[string][]float64) report.Config {
+	c := scored(label, order[0], scores[order[0]]...)
+	for _, id := range order[1:] {
+		c.Samples = append(c.Samples, scored(label, id, scores[id]...).Samples...)
+	}
+	return c
+}
+
+func TestDiffRejectsARegressedCase(t *testing.T) {
+	order := []string{"a", "b", "c", "d", "e", "f"}
+	base, cand := map[string][]float64{"a": {1, 1, 1}}, map[string][]float64{"a": {0, 0, 0}}
+	for _, id := range order[1:] {
+		base[id], cand[id] = []float64{0, 0, 0}, []float64{1, 1, 1}
+	}
+	b, c := multiCase("base", order, base), multiCase("cand", order, cand)
+	// Judged on these cases only, the mean rises by 0.67 ...
+	opt := report.DiffOptions{Margin: 0.03, Interval: stats.Interval{FixedCases: true}}
+	d, err := report.Diff(b, c, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Score.Verdict != stats.Better {
+		t.Fatalf("score verdict %s, want better", d.Score.Verdict)
+	}
+	// ... but case a fell from 1 to 0 in every sample.
+	if d.Decision != report.Reject || !strings.Contains(d.Reason, "a regressed") || len(d.Regressed) != 1 {
+		t.Errorf("%s (%s) regressed %v, want a reject naming case a", d.Decision, d.Reason, d.Regressed)
+	}
+	// With the cases drawn too, the difference is a matter of which cases
+	// are in the experiment, and more samples will not settle it.
+	d, err = report.Diff(b, c, report.DiffOptions{Margin: 0.03})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Decision == report.Adopt {
+		t.Errorf("adopted %v: one regressed case out of six must not pass", d)
+	}
+}
+
+func TestDiffDependsOnWhichCasesAreDrawn(t *testing.T) {
+	order := []string{"a", "b", "c", "d", "e", "f"}
+	base, cand := map[string][]float64{"a": {0, 0, 0}}, map[string][]float64{"a": {1, 1, 1}}
+	for _, id := range order[1:] {
+		base[id], cand[id] = []float64{1, 1, 1}, []float64{1, 1, 1}
+	}
+	b, c := multiCase("base", order, base), multiCase("cand", order, cand)
+	d, err := report.Diff(b, c, report.DiffOptions{Margin: 0.03})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Decision != report.Inconclusive || d.MoreSamples != 0 || !strings.Contains(d.Reason, "depends on which cases are drawn") {
+		t.Errorf("%s (%s) more %d, want inconclusive explaining that more samples will not help", d.Decision, d.Reason, d.MoreSamples)
+	}
+	d, err = report.Diff(b, c, report.DiffOptions{Margin: 0.03, Interval: stats.Interval{FixedCases: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Decision != report.Adopt {
+		t.Errorf("fixed cases: %s (%s), want adopt", d.Decision, d.Reason)
+	}
+}
+
+func TestDiffGuardIgnoresTokens(t *testing.T) {
+	ones := []float64{1, 1, 1, 1}
+	base, cand := tokened("b", "c", ones, []int64{500, 500, 500, 500}), tokened("c", "c", ones, []int64{1000, 1000, 1000, 1000})
+	d, err := report.Diff(base, cand, report.DiffOptions{Margin: 0.03})
+	if err != nil || d.Decision != report.Reject {
+		t.Fatalf("without guard: %s (%v), want reject for the extra tokens", d.Decision, err)
+	}
+	d, err = report.Diff(base, cand, report.DiffOptions{Margin: 0.03, Guard: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Decision != report.Adopt || !strings.Contains(d.Reason, "not lower") || d.Tokens != nil {
+		t.Errorf("guard: %s (%s) tokens %v, want adopt: the score is not lower, tokens ignored", d.Decision, d.Reason, d.Tokens)
+	}
+	worse := tokened("w", "c", []float64{0, 0, 0, 0}, []int64{500, 500, 500, 500})
+	if d, _ := report.Diff(base, worse, report.DiffOptions{Margin: 0.03, Guard: true}); d.Decision != report.Reject {
+		t.Errorf("guard with a lower score: %s, want reject", d.Decision)
+	}
+}
+
+func withSetup(c report.Config, spec string) report.Config {
+	c.Manifest.Setup = map[string]runlog.CaseSetup{}
+	for _, s := range c.Samples {
+		c.Manifest.Setup[s.Case.ID] = runlog.CaseSetup{Spec: spec}
+	}
+	return c
+}
+
+func TestRunsOfDifferentSpecsAreNotComparable(t *testing.T) {
+	a := withSetup(scored("a", "c", 1, 1, 1), "aaaa")
+	b := withSetup(scored("b", "c", 1, 1, 1), "bbbb")
+	if _, err := report.Diff(a, b, report.DiffOptions{Margin: 0.03}); err == nil || !strings.Contains(err.Error(), `case "c" was run with different prompts or evaluators`) {
+		t.Errorf("Diff: err = %v, want a refusal naming case c", err)
+	}
+	if _, err := report.Build([]report.Config{a, b}); err == nil || !strings.Contains(err.Error(), "not comparable") {
+		t.Errorf("Build: err = %v, want a refusal", err)
+	}
+
+	same := withSetup(scored("b", "c", 1, 1, 1), "aaaa")
+	d, err := report.Diff(a, same, report.DiffOptions{Margin: 0.03})
+	if err != nil || len(d.Warnings) != 0 {
+		t.Errorf("same specs: err %v warnings %v, want none", err, d.Warnings)
+	}
+	old := scored("old", "c", 1, 1, 1)
+	d, err = report.Diff(a, old, report.DiffOptions{Margin: 0.03})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Warnings) != 1 || !strings.Contains(d.Warnings[0], `run "old" has no case fingerprints`) {
+		t.Errorf("warnings %v, want one about the run without fingerprints", d.Warnings)
 	}
 }

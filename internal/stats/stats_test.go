@@ -20,7 +20,7 @@ func TestMeanCI(t *testing.T) {
 		{"noisy", stats.Groups{{1, 0, 1, 0}, {1, 1, 0, 1}}, 0.625, false, true},
 	}
 	for _, tt := range tests {
-		e, err := stats.MeanCI(tt.g)
+		e, err := stats.MeanCI(tt.g, stats.Interval{})
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
@@ -39,8 +39,8 @@ func TestMeanCI(t *testing.T) {
 func TestIntervalShrinksWithMoreSamples(t *testing.T) {
 	few := stats.Groups{{1, 0, 1}, {0, 1, 1}}
 	many := stats.Groups{{1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1}, {0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1}}
-	a, _ := stats.MeanCI(few)
-	b, _ := stats.MeanCI(many)
+	a, _ := stats.MeanCI(few, stats.Interval{})
+	b, _ := stats.MeanCI(many, stats.Interval{})
 	if b.HalfWidth() >= a.HalfWidth() {
 		t.Errorf("half-width with 12 samples %v, want below %v with 3", b.HalfWidth(), a.HalfWidth())
 	}
@@ -48,8 +48,8 @@ func TestIntervalShrinksWithMoreSamples(t *testing.T) {
 
 func TestDeterministic(t *testing.T) {
 	g := stats.Groups{{1, 0, 1, 0}, {1, 1, 0, 1}}
-	a, _ := stats.MeanCI(g)
-	b, _ := stats.MeanCI(g)
+	a, _ := stats.MeanCI(g, stats.Interval{})
+	b, _ := stats.MeanCI(g, stats.Interval{})
 	if a != b {
 		t.Errorf("same data gave %+v then %+v", a, b)
 	}
@@ -60,7 +60,7 @@ func TestDiffCIPairedByCase(t *testing.T) {
 	// 0.2 worse. A pairing-aware interval must see the constant gap.
 	a := stats.Groups{{1, 1, 1}, {0.5, 0.5, 0.5}}
 	b := stats.Groups{{0.8, 0.8, 0.8}, {0.3, 0.3, 0.3}}
-	d, err := stats.DiffCI(a, b)
+	d, err := stats.DiffCI(a, b, stats.Interval{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,12 +78,12 @@ func TestErrors(t *testing.T) {
 		a, b stats.Groups
 		want string
 	}{
-		{"one sample per case", stats.Groups{{1}}, stats.Groups{{1, 1}}, "at least 2"},
+		{"one sample per case", stats.Groups{{1, 1}}, stats.Groups{{1, 1, 1}}, "at least 3"},
 		{"no cases", nil, nil, "no cases"},
-		{"different cases", stats.Groups{{1, 1}}, stats.Groups{{1, 1}, {1, 1}}, "1 cases against 2"},
+		{"different cases", stats.Groups{{1, 1, 1}}, stats.Groups{{1, 1, 1}, {1, 1, 1}}, "1 cases against 2"},
 	}
 	for _, tt := range tests {
-		_, err := stats.DiffCI(tt.a, tt.b)
+		_, err := stats.DiffCI(tt.a, tt.b, stats.Interval{})
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
 		}
@@ -111,14 +111,88 @@ func TestJudge(t *testing.T) {
 
 func TestMoreSamples(t *testing.T) {
 	m := stats.DefaultMargin
-	if got := stats.MoreSamples(stats.Estimate{Value: 0.1, Lo: 0.05, Hi: 0.15}, m, 3); got != 0 {
-		t.Errorf("resolved difference needs %d more, want 0", got)
+	iv := stats.Interval{FixedCases: true}
+	a := stats.Groups{{1, 0, 1}, {1, 1, 0}}
+	b := stats.Groups{{0, 0, 1}, {1, 0, 0}}
+	if more, limited := stats.MoreSamples(stats.Estimate{Value: 0.1, Lo: 0.05, Hi: 0.15}, a, b, m, iv); more != 0 || limited {
+		t.Errorf("resolved difference: %d more, limited %v, want 0, false", more, limited)
 	}
-	// half-width 0.1 around 0.05: separating needs (0.1/0.05)^2 = 4x the samples.
-	if got := stats.MoreSamples(stats.Estimate{Value: 0.05, Lo: -0.05, Hi: 0.15}, m, 3); got != 9 {
-		t.Errorf("got %d more per case, want 9 (4x of 3 samples)", got)
+	d, err := stats.DiffCI(a, b, iv)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := stats.MoreSamples(stats.Estimate{Value: 0.04, Lo: -0.5, Hi: 0.58}, m, 10); got != stats.MaxMore {
-		t.Errorf("got %d, want the cap %d", got, stats.MaxMore)
+	if v := stats.Judge(d, m); v != stats.Inconclusive {
+		t.Fatalf("setup: verdict %s, want inconclusive", v)
+	}
+	more, limited := stats.MoreSamples(d, a, b, m, iv)
+	if more < 1 || more > stats.MaxMore || limited {
+		t.Errorf("noisy fixed-case difference: %d more, limited %v, want a positive estimate", more, limited)
+	}
+	// Doubling the samples of the same pattern must need fewer extra ones.
+	a2 := stats.Groups{{1, 0, 1, 1, 0, 1}, {1, 1, 0, 1, 1, 0}}
+	b2 := stats.Groups{{0, 0, 1, 0, 0, 1}, {1, 0, 0, 1, 0, 0}}
+	d2, _ := stats.DiffCI(a2, b2, iv)
+	if more2, _ := stats.MoreSamples(d2, a2, b2, m, iv); stats.Judge(d2, m) == stats.Inconclusive && more2 >= more {
+		t.Errorf("with 6 samples %d more are estimated, want fewer than the %d estimated with 3", more2, more)
+	}
+}
+
+// oneCaseFixed has a single case out of six improving, a hack-shaped change.
+func oneCaseFixed(improved int) (cand, base stats.Groups) {
+	for i := range 6 {
+		base = append(base, []float64{1, 1, 1})
+		if i < improved {
+			base[i] = []float64{0, 0, 0}
+		}
+		cand = append(cand, []float64{1, 1, 1})
+	}
+	return cand, base
+}
+
+func TestHierarchicalBootstrap(t *testing.T) {
+	m := stats.DefaultMargin
+	cand, base := oneCaseFixed(1)
+	d, err := stats.DiffCI(cand, base, stats.Interval{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := stats.Judge(d, m); v != stats.Inconclusive {
+		t.Errorf("1 of 6 cases improved: verdict %s (%+v), want inconclusive", v, d)
+	}
+	if more, limited := stats.MoreSamples(d, cand, base, m, stats.Interval{}); more != 0 || !limited {
+		t.Errorf("MoreSamples = %d, %v, want 0, true: more samples cannot settle it", more, limited)
+	}
+	fixed, err := stats.DiffCI(cand, base, stats.Interval{FixedCases: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := stats.Judge(fixed, m); v != stats.Better {
+		t.Errorf("fixed cases: verdict %s (%+v), want better", v, fixed)
+	}
+	cand, base = oneCaseFixed(4)
+	d, _ = stats.DiffCI(cand, base, stats.Interval{})
+	if v := stats.Judge(d, m); v != stats.Better {
+		t.Errorf("4 of 6 cases improved: verdict %s (%+v), want better", v, d)
+	}
+}
+
+func TestLevels(t *testing.T) {
+	if got := stats.Bonferroni(1); math.Abs(got-0.95) > 1e-12 {
+		t.Errorf("Bonferroni(1) = %v, want 0.95", got)
+	}
+	if got := stats.Bonferroni(5); math.Abs(got-0.99) > 1e-12 {
+		t.Errorf("Bonferroni(5) = %v, want 0.99", got)
+	}
+	g := stats.Groups{{1, 0, 1, 0}, {1, 1, 0, 1}, {0, 0, 1, 0}}
+	narrow, _ := stats.MeanCI(g, stats.Interval{})
+	wide, _ := stats.MeanCI(g, stats.Interval{Level: 0.99})
+	if wide.HalfWidth() <= narrow.HalfWidth() {
+		t.Errorf("99%% half-width %v, want above the 95%% one %v", wide.HalfWidth(), narrow.HalfWidth())
+	}
+	if _, err := stats.MeanCI(g, stats.Interval{Level: 1}); err == nil || !strings.Contains(err.Error(), "outside (0, 1)") {
+		t.Errorf("level 1: err = %v, want outside (0, 1)", err)
+	}
+	if _, err := stats.MeanCI(stats.Groups{{1, 0}}, stats.Interval{}); err == nil {
+		t.Error("a case with 2 samples gave an interval, want an error")
 	}
 }

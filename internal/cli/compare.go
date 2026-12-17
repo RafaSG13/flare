@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -30,6 +33,11 @@ type journalEntry struct {
 	ScoreHi        *float64  `json:"score_hi,omitempty"`
 	TokensDiff     *float64  `json:"tokens_diff,omitempty"`
 	MoreSamples    int       `json:"more_samples,omitempty"`
+	Level          float64   `json:"level"`
+	Looks          int       `json:"looks"`
+	FixedCases     bool      `json:"fixed_cases,omitempty"`
+	Guard          bool      `json:"guard,omitempty"`
+	Regressed      []string  `json:"regressed,omitempty"`
 }
 
 func runCompare(args []string, stdout, stderr io.Writer) int {
@@ -39,6 +47,8 @@ func runCompare(args []string, stdout, stderr io.Writer) int {
 	margin := fs.Float64("margin", stats.DefaultMargin, "score difference counted as equivalent")
 	journal := fs.String("journal", "", "append the outcome to this JSON Lines file")
 	note := fs.String("note", "", "what the candidate changes and why (recorded in the journal)")
+	fixedCases := fs.Bool("fixed-cases", false, "judge on these cases only, for a change aimed at named cases (recorded in the journal)")
+	guard := fs.Bool("guard", false, "validation mode: adopt when the score is not lower and no case regressed; tokens are ignored")
 	if err := fs.Parse(args); err != nil {
 		return ExitError
 	}
@@ -64,11 +74,28 @@ func runCompare(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "flare: %v\n", err)
 		return ExitError
 	}
-	d, err := report.Diff(base, cand, *margin)
+	// Every comparison of an experiment recorded in the journal is another
+	// look at the same data: the level rises so that the chance of any false
+	// adopt stays near 5% (Bonferroni).
+	looks := 1
+	if *journal != "" {
+		prior, err := journalLooks(*journal, base.Manifest.Experiment)
+		if err != nil {
+			fmt.Fprintf(stderr, "flare: compare: %v\n", err)
+			return ExitError
+		}
+		looks = prior + 1
+	}
+	d, err := report.Diff(base, cand, report.DiffOptions{
+		Margin:   *margin,
+		Interval: stats.Interval{Level: stats.Bonferroni(looks), FixedCases: *fixedCases},
+		Guard:    *guard,
+	})
 	if err != nil {
 		fmt.Fprintf(stderr, "flare: %v\n", err)
 		return ExitError
 	}
+	d.Looks = looks
 
 	if *format == "json" {
 		enc := json.NewEncoder(stdout)
@@ -86,7 +113,7 @@ func runCompare(args []string, stdout, stderr io.Writer) int {
 			Time: time.Now().UTC(), Experiment: d.Experiment, Baseline: fs.Arg(0), Candidate: fs.Arg(1),
 			BaselineLabel: d.Baseline.Label, CandidateLabel: d.Candidate.Label, Note: *note,
 			Decision: d.Decision, Reason: d.Reason, ScoreDiff: d.Score.Diff, ScoreLo: d.Score.Lo, ScoreHi: d.Score.Hi,
-			MoreSamples: d.MoreSamples,
+			MoreSamples: d.MoreSamples, Level: d.Level, Looks: looks, FixedCases: d.FixedCases, Guard: d.Guard, Regressed: d.Regressed,
 		}
 		if d.Tokens != nil {
 			e.TokensDiff = d.Tokens.Diff
@@ -103,6 +130,37 @@ func runCompare(args []string, stdout, stderr io.Writer) int {
 		return ExitFail
 	}
 	return ExitInconclusive
+}
+
+// journalLooks counts the entries of the journal at path that belong to
+// experiment. A missing journal has none.
+func journalLooks(path, experiment string) (int, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20)
+	n := 0
+	for line := 1; sc.Scan(); line++ {
+		var e struct {
+			Experiment string `json:"experiment"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &e); err != nil {
+			return 0, fmt.Errorf("journal %s line %d: %v", path, line, err)
+		}
+		if e.Experiment == experiment {
+			n++
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return 0, fmt.Errorf("journal %s: %v", path, err)
+	}
+	return n, nil
 }
 
 func appendJSONLine(path string, v any) error {

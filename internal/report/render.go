@@ -155,7 +155,7 @@ func interval(s Summary) string {
 	return fmt.Sprintf("%.2f to %.2f", *s.ScoreLo, *s.ScoreHi)
 }
 
-const comparisonNote = "score of the leader minus each other configuration; 95% bootstrap interval over samples, cases taken as fixed"
+const comparisonNote = "score of the leader minus each other configuration; 95% bootstrap interval over samples and cases"
 
 func writeComparisonsText(sb *strings.Builder, comps []Comparison) {
 	if len(comps) == 0 {
